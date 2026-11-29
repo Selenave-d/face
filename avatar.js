@@ -58,7 +58,7 @@ function zeichneBuehne(t) {
       uiStift.zug([{ x: ex - sx * cm, y: ey - sy * cm }, { x: ex - sx * cm, y: ey - sy * (cm + cl) }],
         { spur: `beschnitt-v${i}`, w: 1, deckung: .5, eckig: true });
     });
-  // 档案号小注：舞台下居中一枚灰字——拍立得日期角标同族的印刷语言（导出 avatarPNG 不带）
+  // 档案号小注：舞台下居中一枚灰字——拍立得日期角标同族的印刷语言（导出 avatarPNG 在画布底补同款一枚）
   ctx.save();
   ctx.fillStyle = '#a89f93';
   ctx.font = '10px "Courier New", ui-monospace, monospace';
@@ -128,6 +128,14 @@ function avatarPNG() {
   kopf.cx = PX / 2;
   kopf.cy = bedarf.oben * kopf.mass + PX * .07;
   drawHead(oc, kopf, performance.now() / 1000);
+  // 底部档案号角标：舞台同款 №（同字体同灰），补进导出——存下来的头像保住卡纸编号。
+  // 布局预算 2.25 > 肩底 unten≈1.5-1.65：最坏种子（爆炸头+高颅）肩底也在 y≈478，
+  // 底部恒有 ≥32px 净纸带，小字钉 PX-15 基线不碰肩块
+  oc.fillStyle = '#a89f93';
+  oc.font = `${Math.round(PX * .023)}px "Courier New", ui-monospace, monospace`;
+  oc.textAlign = 'center';
+  oc.textBaseline = 'alphabetic';
+  oc.fillText(`№ ${String(saat % 10000).padStart(4, '0')}`, PX / 2, PX - PX * .03);
   kopf.cx = cx0; kopf.cy = cy0; kopf.mass = mass0;
   kopf.blinzeltBis = blinz0; kopf.plappertBis = plapp0;
   kopf.yaw = yaw0; kopf.pitch = pitch0; kopf.gesicht = gesicht0;

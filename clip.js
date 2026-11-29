@@ -639,6 +639,7 @@ function rahmen(now) {
     blattMemo = erfasseBlatt(key, g);
     titelUeber(t, g);
     stempelUeber(t, g);
+    datumsStempelZeichnen(t);
     if (wE >= 1) { requestAnimationFrame(rahmen); return; }   // 稳定态：主画布已是成品，下帧起整张贴回
     papierSchnell();   // 过场：盖掉无缩放底稿，再贴缩放图
   }
@@ -672,6 +673,7 @@ function rahmen(now) {
   ctx.restore();
   titelUeber(t, g);
   stempelUeber(t, g);
+  datumsStempelZeichnen(t);
   requestAnimationFrame(rahmen);
 }
 
@@ -683,6 +685,32 @@ function stempelUeber(t, g) {
   const u = Math.min(1, Math.max(0, (t - wechselZeit - .35 - (titelOrt ? titelOrt.zeichen.length * .03 + .06 : 0)) / .15));
   if (u <= 0) return;
   stempel(null, g.w, stempelOrt.ax, stempelOrt.ay, stempelOrt.text, 1 + (1 - u) * .18);
+}
+
+/* 日期墨戳 overlay：编辑部收文的「收讫」小章——灰墨单框 + Courier 日期，0.15s 1.18→1
+ * 盖下（stempelUeber 同款手感），落定后静态重绘；永不入底片也不入导出（桌面交互态，非版面元素） */
+let datumsStempel = [];   // { x, y, seit, dreh, text }：纸外桌面点击落点，上限 3 枚 FIFO
+function datumsStempelZeichnen(t) {
+  const g = blattGeometrie();
+  const f = Math.max(7, Math.round(g.w * .016));   // 手机小纸字号下限 7px
+  for (const st of datumsStempel) {
+    const u = Math.min(1, Math.max(0, (t - st.seit) / .15));
+    ctx.save();
+    ctx.translate(st.x, st.y);
+    ctx.rotate(st.dreh);
+    ctx.scale(1 + (1 - u) * .18, 1 + (1 - u) * .18);
+    ctx.globalAlpha = .55;
+    ctx.font = `${f}px "Courier New", monospace`;
+    const bw = ctx.measureText(st.text).width + f * 1.6, bh = f * 2.6;
+    ctx.strokeStyle = '#7a7268';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+    ctx.fillStyle = '#7a7268';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(st.text, 0, 1);
+    ctx.restore();
+  }
 }
 
 /* 标题逐字排入 overlay：纸落定（wechselZeit+.3s）歇半拍，+.35s 起每字 30ms 依次落铅字——
@@ -702,6 +730,7 @@ function resize() {
   canvas.style.width = innerWidth + 'px';
   canvas.style.height = innerHeight + 'px';
   altMemo = null;   // 滑出窗内 resize：中止旧纸过场（geo 全重排后旧纸位置已无意义）
+  datumsStempel.length = 0;   // 纸几何重排，绝对坐标的戳会漂进纸内
 }
 addEventListener('resize', resize);
 // GPU 上下文恢复后整页记忆底片被清空——置空让下一帧 miss 重烘（app.js 层已清 papier/grain/heads）
@@ -722,7 +751,26 @@ document.getElementById('neues').addEventListener('click', () => {
   kopf = neuesKopf((Math.random() * 1e9) | 0);
   kopf2 = zweitKopf(saat + 1013);   // 头版第二张脸跟着换，别让脸和文案对不上
   wechselZeit = performance.now() / 1000;   // 新纸落定的起点（与 rAF 时间戳同源）
+  datumsStempel.length = 0;   // 戳是对这张报的
   try { history.replaceState(null, '', '?seed=' + saat); } catch (e) { /* file:// 可能拒绝 */ }
+});
+
+/* 点纸外空白盖日期墨戳：纸内是版面不盖（撕边振幅带 W*.022 也算纸上）；
+ * #leiste 外扩 14px 安全边距——误触按钮旁边不落章（本页无单枚撤销） */
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;   // 只收主键/触点/笔，右键不盖
+  const x = e.clientX, y = e.clientY;
+  const g = blattGeometrie();
+  const m = g.w * .022 + 2;
+  if (x > g.x - m && x < g.x + g.w + m && y > g.y - m && y < g.y + g.h + m) return;   // 纸内（含撕边带）不触发
+  const leiste = document.getElementById('leiste').getBoundingClientRect();
+  if (y > leiste.top - 14 && x > leiste.left - 14 && x < leiste.right + 14) return;   // 按钮带安全边距
+  const d = new Date();
+  datumsStempel.push({
+    x, y, seit: performance.now() / 1000, dreh: (Math.random() - .5) * .14,
+    text: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`,
+  });
+  if (datumsStempel.length > 3) datumsStempel.shift();
 });
 
 // 存图片：从整页记忆（blattMemo 永远是无缩放 1:1 成品）裁出导出 PNG（零依赖）；
