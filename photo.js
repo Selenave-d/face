@@ -137,7 +137,7 @@ const TORSO_NAME = { bean: '豆', round: '圆', pear: '梨' };   // 体型不入
 /* 计分管线：牌型 → 橡皮升级 → 灯笼基础分 → 旗帜/喇叭倍率 → 汇总 */
 function besteHand(kinder, items = []) {
   const dims = ['art', 'kopf', 'brille', 'frisur'];
-  const extras = items.map((it) => REQUISITEN[it.familie].extraCount?.(it.params)).filter(Boolean);
+  const extras = items.map((it) => ({ it, ex: REQUISITEN[it.familie].extraCount?.(it.params) })).filter((e) => e.ex);
   let best = null;
   for (const dim of dims) {
     const zaehl = {};
@@ -150,7 +150,7 @@ function besteHand(kinder, items = []) {
     // 全员互异 = 该维天然彩虹班（5 值最高牌型），道具的 +1 只会把它跌成一对幻影——不注入；
     // 有任何真重复时照旧注入（玩偶一对→三条的猎牌功能完整保留）。21 行的满窝封顶语义不动
     const alleVerschieden = new Set(werte).size === kinder.length;
-    for (const ex of extras) if (ex.dim === dim && !alleVerschieden) zaehl[ex.value] = (zaehl[ex.value] || 0) + ex.n;
+    for (const { ex } of extras) if (ex.dim === dim && !alleVerschieden) zaehl[ex.value] = (zaehl[ex.value] || 0) + ex.n;
     // 缺席大桶最多按三条计；brille 例外按一对计——眼镜维只有 2 值，5 人鸽笼必出 (≥3,≤2)，
     // 封 3 时 brille 恒 ≥ 三条、一对/两对结构性不可达（征集令 11% 死任务、橡皮死道具、
     // 年鉴 7/7 毕业永不触发），封 2 让低牌在「全班几乎无镜」时重新打得出来
@@ -159,13 +159,14 @@ function besteHand(kinder, items = []) {
     const punkte = (basis + kinder.length * 10) * mult;
     if (!best || punkte > best.punkte) best = { name, basis, mult, dim, punkte, info, ohneEx: alleVerschieden };
   }
-  const notes = [];
-  for (const ex of extras) if (ex.dim === best.dim && !best.ohneEx) notes.push(ex.note);
+  const notes = [], feld = [];
+  for (const { it, ex } of extras) if (ex.dim === best.dim && !best.ohneEx) { notes.push(ex.note); feld.push(it); }
   const original = best.name;   // 橡皮升级前的原始牌名（无橡皮时 === name，去重交给下文 Set）：征集令/年鉴按它判——持有橡皮不会让「一对」永远收不到
   // 橡皮：只有一对时擦掉一个异类，升级为两对
   if (best.name === '一对' && items.some((it) => it.familie === 'xiangpi')) {
     best = { ...best, name: '两对', basis: 35, mult: 2 };
     notes.push(REQUISITEN.xiangpi.note());
+    feld.push(items.find((it) => it.familie === 'xiangpi'));
   }
   // 灯笼：光圈换成基础分
   let basis = best.basis;
@@ -173,6 +174,7 @@ function besteHand(kinder, items = []) {
     if (it.familie === 'denglong') {
       basis += REQUISITEN.denglong.basis(it.params);
       notes.push(REQUISITEN.denglong.note(it.params));
+      feld.push(it);
     }
   }
   // 倍率类：旗帜（彩虹班 ×2）、喇叭（倍率 ≥3 再 +1）
@@ -180,13 +182,15 @@ function besteHand(kinder, items = []) {
   if (best.name === '彩虹班' && items.some((it) => it.familie === 'qizhi')) {
     mult *= 2;
     notes.push(REQUISITEN.qizhi.note());
+    feld.push(items.find((it) => it.familie === 'qizhi'));
   }
   if (mult >= 3 && items.some((it) => it.familie === 'laba')) {
     mult += 1;
     notes.push(REQUISITEN.laba.note());
+    feld.push(items.find((it) => it.familie === 'laba'));
   }
   const punkte = (basis + kinder.length * 10) * mult;
-  return { ...best, original, basis, mult, punkte, notes };
+  return { ...best, original, basis, mult, punkte, notes, feld };
 }
 
 /* ================= 班级过滤器 =================
@@ -502,6 +506,7 @@ function knips(t) {
   abzuege.push({
     recs: fuenf.map((i) => kinder[i].rec),
     blinde: fuenf.map((i) => qt0 >= kinder[i].blinkBis - .10 && qt0 < kinder[i].blinkBis - .04),
+    feld: (ergebnis.feld ?? []).slice(0, 2),   // 生效道具入镜（上限 2 枚防挤；存 besitz 条目引用——draw 要 params，wanou 缺 art 画错物种）
     titel: ergebnis.name,
     stempel: erste ? '首' : '再',   // 首录盖「首」、重录盖「再」：毕业集齐后重录不再零反馈（二周目动力），毕业前重录已录牌型同样有交代
     datum: `${new Date().getMonth() + 1}月${new Date().getDate()}日`,   // 拍立得白带的手写日期
@@ -1116,6 +1121,16 @@ function abZeichnen(c, st, ab, w, band, h, qt, mob) {
   c.textAlign = 'right';
   c.fillText(ab.datum, 0, 0);
   c.restore();
+  // 生效道具入镜：白带左端「首/再」印右侧并排画缩小版道具（≤2 枚防挤；家族去重——双灯笼只画
+  // 一枚，第二枚的分已入账，图标只是纪念）。左带是「首/再」印与中位牌名之间唯一两头有界的空档；
+  // 桌面 s=13 / 手机 s=10 由最高道具灯笼定（外圈半径 .5·r·s ≤ .8s，须 ≤ 半带高）
+  const feld = [];
+  for (const it of ab.feld ?? []) {
+    if (feld.length < 2 && !feld.some((o) => o.familie === it.familie)) feld.push(it);
+  }
+  feld.forEach((it, i) => {
+    REQUISITEN[it.familie].draw(st, mob ? 32 + i * 16 : 36 + i * 22, h - band / 2 + 1, mob ? 10 : 13, it.params);
+  });
   // 顶角两片胶带
   c.fillStyle = 'rgba(214,203,182,.55)';
   c.save();
