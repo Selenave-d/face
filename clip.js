@@ -167,6 +167,7 @@ let blattMemo = null;   // 整页记忆：{ cv, key, bx, by, bw, bh }——bx/by
 let stempelOrt = null;  // 印章落点 { ax, ay, text }：miss 帧由版式函数记账（章不入底片，overlay 每帧盖）
 let altMemo = null;    // 换报旧纸快照 { cv, bx, by, bw, bh, dpr }：必须深拷贝到独立 canvas——erfasseBlatt 复用
                        // blattMemo.cv 原地重画，存引用的话下一帧 miss 旧画面即被新纸冲掉；dpr 一并记下，换算不随 resize 漂
+let portraitOrt = null;   // 肖像框记账 [{ x, y, w, h, kopf }]：版式函数 miss 帧记账（stempelOrt 同思路），点击表情连拍命中用
 let titelOrt = null;    // 标题记账 { text, x, y, font, zeichen, raus, geist }：与章同思路不入底片，overlay 逐字铅字排入；宽/噪在记账时一次算定（挂 saat 不挂 tick）
 let rissMemo = { key: '', pts: null };        // 撕纸边多边形同理（只随种子与尺寸变）
 let fleckMemo = { saat: -1, list: null };     // 陈年锈斑同理（只随种子变；位置存纸面分数，resize 重投影）
@@ -461,6 +462,7 @@ function zeichneSucht(t, s, tx, P, Q, W, H, p) {
   spalten(s, tx, P, Q, W, H, p, boxY + boxH + W * .13);
   falte(s, P, W, Q + H * .58);
   stempelOrt = { ax: P + W - p - W * .077, ay: Q + p + W * .225, text: tx.stempel };   // 只记账：章走 overlay 落章动画，不入底片（.225 避双细线）
+  portraitOrt = [{ x: boxX, y: boxY, w: boxW, h: boxH, kopf }];
 }
 
 /* —— 版式二 · 头版：通栏大标题 + 并排两帧小肖像（第二张脸 saat+1013） —— */
@@ -528,6 +530,10 @@ function zeichneFront(t, s, tx, P, Q, W, H, p) {
   spalten(s, tx, P, Q, W, H, p, rahmenY + boxH + W * .115);
   falte(s, P, W, Q + H * .47);   // 头版折痕压在两帧肖像的胸口带（避开框底的肩块裁切线）
   stempelOrt = { ax: P + W - p - W * .077, ay: Q + p + W * .215, text: tx.duoStempel };
+  portraitOrt = [
+    { x: x1, y: rahmenY, w: boxW, h: boxH, kopf },
+    { x: x2, y: rahmenY, w: boxW, h: boxH, kopf: kopf2 },
+  ];
 }
 
 /* —— 版式三 · 寻物启事：左上失物缩略照（虚线框）+ 右侧特征三条与目击地点 —— */
@@ -592,6 +598,7 @@ function zeichneVerloren(t, s, tx, P, Q, W, H, p) {
   spalten(s, tx, P, Q, W, H, p, boxY + boxH + W * .115);
   falte(s, P, W, Q + H * .44);   // 折痕压在小肖像胸口带（框高 73% 处，避开框底虚线）
   stempelOrt = { ax: P + W - p - W * .077, ay: Q + p + W * .225, text: tx.verlorenStempel };   // 同 sucht
+  portraitOrt = [{ x: boxX, y: boxY, w: boxW, h: boxH, kopf }];
 }
 
 /* ================= 主循环与按钮 ================= */
@@ -616,6 +623,19 @@ function erfasseBlatt(key, g) {
   return { cv: m.cv, key, bx, by, bw, bh };
 }
 
+/* 表情连拍：点中哪帧肖像，哪张脸沿 GESICHT_FOLGE 循环（日常→笑→怒→难过→困→惊→回日常）——
+ * 一墙脸放大态点击同款循环；gesicht 消费在 drawHead（app.js），呼吸律自动跟档缓入（muede 慢深/staune 屏息白得） */
+function gesichtWeiter(head) {
+  const idx = GESICHT_FOLGE.findIndex((g) => g && head.gesicht === GESICHT_FORMEN[g]);
+  const next = idx >= 0 ? (idx + 1) % GESICHT_FOLGE.length : 1;
+  head.gesicht = GESICHT_FOLGE[next] ? GESICHT_FORMEN[GESICHT_FOLGE[next]] : null;
+}
+/* key 的表情段：换表情下一帧即 miss 重烘（avatar「点了立即换画」同款）；布尔段不够用（froh→boese 同值）须进状态名。
+ * 段追加在 key 末尾——导出竞态守卫 split('|')[2] 仍是 saat 不破 */
+function gesichtSchluessel(h) {
+  return h.gesicht ? (GESICHT_FOLGE.find((g) => g && GESICHT_FORMEN[g] === h.gesicht) || '?') : '';
+}
+
 function rahmen(now) {
   const t = now / 1000;
   const dt = vorige ? Math.min(t - vorige, .05) : .016;
@@ -632,7 +652,7 @@ function rahmen(now) {
   const geo = `${Math.round(g.x)}|${Math.round(g.y)}|${Math.round(g.w)}|${Math.round(g.h)}|${dpr}`;
   const schnell = (kopf.blinzeltBis > t || kopf.plappertBis > t
     || kopf2.blinzeltBis > t || kopf2.plappertBis > t) ? 2 : 1;
-  const key = `${Math.floor(t * 8 * schnell)}|${schnell}|${saat}|${geo}`;
+  const key = `${Math.floor(t * 8 * schnell)}|${schnell}|${saat}|${geo}|${gesichtSchluessel(kopf)}|${gesichtSchluessel(kopf2)}`;
   const wE = Math.min(1, Math.max(0, (t - wechselZeit) / .3));
   if (!blattMemo || blattMemo.key !== key) {
     zeichneBlatt(t);   // 恒 1 倍画在主画布（不带换纸缩放）；stempel 只记账不画——底片干净
@@ -760,6 +780,15 @@ document.getElementById('neues').addEventListener('click', () => {
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;   // 只收主键/触点/笔，右键不盖
   const x = e.clientX, y = e.clientY;
+  // 纸内肖像：表情连拍（框矩形精确命中——版式函数记账的坐标；命中即换，不吃纸外墨戳那套判定）
+  if (portraitOrt) {
+    for (const p of portraitOrt) {
+      if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
+        gesichtWeiter(p.kopf);
+        return;
+      }
+    }
+  }
   const g = blattGeometrie();
   const m = g.w * .022 + 2;
   if (x > g.x - m && x < g.x + g.w + m && y > g.y - m && y < g.y + g.h + m) return;   // 纸内（含撕边带）不触发

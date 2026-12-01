@@ -18,7 +18,10 @@ const REIHEN_ZAHL = {
 const BODEN_RAUM = 158;    // 底部给滑块留的地
 const TITEL_RAUM = 150;    // 顶部给标题+导航行留的天——150：容下 #zaehler 计数带（top118+行高+2.5°旋转底缘约 140）再留最坏后排深度抖动的 2-3px
 
-let saat = 91;             // 人群种子（换一群时重掷）
+let saat = (() => {   // 人群种子（换一群时重掷）；?seed=N 深链同群（avatar/clip 同法），0/负/非数字回默认 91
+  const s = parseInt(new URLSearchParams(location.search).get('seed'), 10);
+  return Number.isFinite(s) && s > 0 ? s : 91;
+})();
 let leute = [];            // Head 实例，下标 = 站位（绘制顺序：后→前）
 let plaetze = [];          // { x, bodenY, mass, rang }
 
@@ -219,6 +222,10 @@ andereEl?.addEventListener('click', () => {
   saat = Math.floor(Math.random() * 1e9);
   leute = [];
   platzeLegen();
+  // 回写 URL：刷新/分享保持同一群；URLSearchParams 重组——?count 共存时只动 seed 键
+  const u = new URLSearchParams(location.search);
+  u.set('seed', saat);
+  try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* file:// 可能拒绝 */ }
 });
 
 // 点人群里的人逗他挥手：站满的人里挑椭圆命中最近的一个，一次挥手（2.2s）后自动回站立；
