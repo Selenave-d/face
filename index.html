@@ -8,18 +8,7 @@
 <title>纸上的小人</title>
 <link rel="stylesheet" href="stil.css">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f3ed; }
-  canvas { display: block; cursor: crosshair; }
-  #leiste {
-    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
-    display: flex; gap: 8px; align-items: center;
-  }
-  #leiste button {
-    font: 12px/1 "Courier New", monospace; letter-spacing: 3px; color: #7a7268;
-    background: transparent; border: 1px solid #c9c1b5; border-radius: 999px;
-    padding: 9px 18px 8px 21px; cursor: pointer; user-select: none;
-  }
-  #leiste button:hover { color: #2b2320; border-color: #2b2320; }
+  canvas { cursor: crosshair; }
   #leiste button.aktiv { color: #f6f2ea; background: #2e2839; border-color: #2e2839; }
   /* 手机端：标题换行、导航收紧、按钮条折行、去双击缩放 */
   @media (max-width: 719px) {

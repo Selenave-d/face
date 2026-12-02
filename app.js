@@ -593,6 +593,9 @@ const ATEM_MASS = {
   staune: { periode: 1, amp: .1 },     // 屏息：几乎停摆（lerp 自然给出「松一口气」的回弹）
 };
 const KRAGEN_W = [['keiner', 1.5], ['v', 2], ['rund', 2], ['schal', .7]];
+// 肩半宽：肩型档位（schmal .82 / breit 1.14 / 标准 .98）× 颅宽——drawNeck 肩垫与 drawBody 衣片
+// 两处逐字同式收编一处（改档位只动这里）
+const schulterHW = (ko, rx) => rx * (ko.schulter === 'schmal' ? .82 : ko.schulter === 'breit' ? 1.14 : .98);
 const ZEICHEN_W = [['keine', 6], ['augenringe', 1], ['schraffur', 1], ['stirnfalten', 1], ['wangenbogen', 1.4], ['muttermal', 1]];
 const ZIERRAT_W = [['keiner', 7], ['ohrring', 1.2], ['pflaster', .8]];
 // 这些发型会盖住头顶，发带/便帽/耳机就不出现了
@@ -2312,7 +2315,7 @@ function drawNeck(stift, dna, ctx3d, umriss, kragen, pal, schulterStueck = false
   // 一墙脸：脖子下先垫一段肩（胸像裁切），脖子、领口随后画在肩上
   if (schulterStueck) {
     const ko = dna.koerper;
-    const shw = k.rx * (ko.schulter === 'schmal' ? .82 : ko.schulter === 'breit' ? 1.14 : .98);
+    const shw = schulterHW(ko, k.rx);
     const y0 = untenY - .06, y1 = untenY + .2 * l;
     const pts = [
       { x: mx - halb * .85, y: y0 },
@@ -2630,7 +2633,7 @@ function drawBody(stift, dna, pal, hals, atem, pose, lag = null) {
   const hipY = schulterY + bodyLen * .44;
   const hemY = hipY + bodyLen * .1;
   const fussY = schulterY + bodyLen;
-  const shw = k.rx * (ko.schulter === 'schmal' ? .82 : ko.schulter === 'breit' ? 1.14 : .98);
+  const shw = schulterHW(ko, k.rx);
   const tailleHW = shw * .9;
   const saumHW = shw * .98 * ko.bauch;
   const hipHW = shw * .86 * ko.bauch;

@@ -8,8 +8,7 @@
 <title>纸上的小人 · 拍合影</title>
 <link rel="stylesheet" href="stil.css">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f3ed; }
-  canvas { display: block; cursor: pointer; }
+  canvas { cursor: pointer; }
   .filter {
     position: fixed; right: 34px; display: flex; gap: 4px; align-items: baseline;
     font: 11px/1.9 "Courier New", ui-monospace, monospace; color: #a89f93;
@@ -23,16 +22,6 @@
   .filter button.an { color: #2e2839; border-bottom: 1px solid #2e2839; }
   #filterArt { top: 92px; }
   #filterMedia { top: 116px; }
-  #leiste {
-    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
-    display: flex; gap: 8px; align-items: center;
-  }
-  #leiste button {
-    font: 12px/1 "Courier New", monospace; letter-spacing: 3px; color: #7a7268;
-    background: transparent; border: 1px solid #c9c1b5; border-radius: 999px;
-    padding: 9px 18px 8px 21px; cursor: pointer; user-select: none;
-  }
-  #leiste button:hover { color: #2b2320; border-color: #2b2320; }
   #leiste button:disabled { opacity: .45; cursor: default; }
   #leiste button:disabled:hover { color: #7a7268; border-color: #c9c1b5; }
   /* 快门脉冲：拍照那 0.3s 按钮按下缩进、边框加深（JS 加 .pulse、350ms 后移除——纯 CSS 过渡零 rAF）。
