@@ -26,6 +26,10 @@ function neuesKopf(seed) {
 }
 // 第二张脸（头版双肖像用）：neuesKopf 会顺手改全局种子，这里必须是纯函数
 const TOTER_ZEIGER = { x: 0, y: 0, active: false };   // 头版第二人不追鼠标，安静待着
+// 对框互看：点头版某一帧换表情，另一帧那张脸好奇地看过来 1.4s（crowd 围观 ZUSCHAU_ZEIGER 同款伪指针，
+// 沿「看的人→点按处」方向放到 6.3·mass 远——zWach 恒 0 不放大眼、也进不了 3.4·mass 醒觉圈）
+const BLICK_ZEIGER = { x: 0, y: 0, active: false };
+let paarBlick = null;   // { wer, bis, x, y }：wer=看的那张脸，x/y=伪指针落点；单帧版式不记账恒 null 天然不触发
 function zweitKopf(seed) {
   const h = new Head(seed);
   headCache(h);
@@ -641,9 +645,13 @@ function rahmen(now) {
   const dt = vorige ? Math.min(t - vorige, .05) : .016;
   vorige = t;
   // 胸像也轻轻呼吸/眨眼：update 驱动状态，drawHead 读它；
-  // 头版第二张脸用死指针——只呼吸眨眼，不跟着鼠标转头
-  kopf.update(dt, t, pointer);
-  kopf2.update(dt, t, TOTER_ZEIGER);
+  // 头版第二张脸用死指针——只呼吸眨眼，不跟着鼠标转头；互看窗口内被借去看的那张脸换 BLICK_ZEIGER
+  // （桌面真指针本就让被点那帧跟着鼠标，互看补的是另一半；窗口一过各回各的指针）
+  const blick = paarBlick && paarBlick.bis > t ? paarBlick : null;
+  BLICK_ZEIGER.active = !!blick;
+  if (blick) { BLICK_ZEIGER.x = blick.x; BLICK_ZEIGER.y = blick.y; }
+  kopf.update(dt, t, blick && blick.wer === kopf ? BLICK_ZEIGER : pointer);
+  kopf2.update(dt, t, blick && blick.wer === kopf2 ? BLICK_ZEIGER : TOTER_ZEIGER);
   papierSchnell();   // 底纹离屏拓印（photo/crowd 同款）：三遍全屏 fill 换一张 drawImage
   // 整页按笔沸腾节律记忆：内容只在 tick8 或胸像微动画处变，miss 才全画、其余帧整张贴回；
   // 眨眼/嘟囔窗口（.14s / 1.2-3s）内换帧翻倍到 16fps——纯 8fps 会把眨眼采成「瞪一眼」；
@@ -657,11 +665,11 @@ function rahmen(now) {
   if (!blattMemo || blattMemo.key !== key) {
     zeichneBlatt(t);   // 恒 1 倍画在主画布（不带换纸缩放）；stempel 只记账不画——底片干净
     blattMemo = erfasseBlatt(key, g);
-    titelUeber(t, g);
-    stempelUeber(t, g);
-    datumsStempelZeichnen(t);
-    if (wE >= 1) { requestAnimationFrame(rahmen); return; }   // 稳定态：主画布已是成品，下帧起整张贴回
-    papierSchnell();   // 过场：盖掉无缩放底稿，再贴缩放图
+    if (wE >= 1) {   // 稳定态：主画布已是成品，overlay 盖上即返，下帧起整张贴回
+      titelUeber(t, g); stempelUeber(t, g); datumsStempelZeichnen(t);
+      requestAnimationFrame(rahmen); return;
+    }
+    papierSchnell();   // 过场：盖掉无缩放底稿，再贴缩放图——此处不画 overlay（帧尾贴回后会画，画了也是被盖的白画）
   }
   /* 旧纸斜滑出：换报 0~0.3s 间，把 altMemo 快照往左下斜移 + 顺时针微旋 + 淡出，画在下方 wk 段
    * 新纸缩放图之下。幅度要够大（.22w）：记忆垫边 17px + 新纸过冲盖 ~13px——位移小了露出来的
@@ -750,6 +758,7 @@ function resize() {
   canvas.style.width = innerWidth + 'px';
   canvas.style.height = innerHeight + 'px';
   altMemo = null;   // 滑出窗内 resize：中止旧纸过场（geo 全重排后旧纸位置已无意义）
+  paarBlick = null;   // 互看伪指针按旧框坐标算的落点，重排后已无意义
   datumsStempel.length = 0;   // 纸几何重排，绝对坐标的戳会漂进纸内
 }
 addEventListener('resize', resize);
@@ -785,6 +794,13 @@ canvas.addEventListener('pointerdown', (e) => {
     for (const p of portraitOrt) {
       if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
         gesichtWeiter(p.kopf);
+        // 对框互看：版上若还有另一帧（仅头版双肖像），那张脸看向点按处 1.4s——换了表情有人看热闹
+        const q = portraitOrt.find((o) => o !== p && o.kopf !== p.kopf);
+        if (q) {
+          const dx = x - q.kopf.cx, dy = y - q.kopf.cy, d = Math.hypot(dx, dy) || 1;
+          paarBlick = { wer: q.kopf, bis: performance.now() / 1000 + 1.4,
+            x: q.kopf.cx + dx / d * q.kopf.mass * 6.3, y: q.kopf.cy + dy / d * q.kopf.mass * 6.3 };
+        }
         return;
       }
     }

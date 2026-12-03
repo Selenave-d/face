@@ -247,10 +247,16 @@ function platzGeometrie(platz) {
   return { x, fussY, hinten };
 }
 
+// 该排孩子的基准个头 k：涂鸦小孩总高约 1.65k，k 由行高推出（后排略小）；
+// 窄屏再按「每行 5 人的间隔」收紧，前排不至于叠成一串——
+// platzieren 主用，墙上墨渍锚 y 与离场墙影的章高各取份额，三处同式收编一处（改档只动这里）
+function reiheK(g) {
+  return Math.min(g.hinten ? innerHeight * .115 : innerHeight * .15, innerWidth / 5.6);
+}
+
 function platzieren(kind) {
   const g = platzGeometrie(kind.platz);
-  // 涂鸦小孩总高约 1.65k：k 由行高推出；窄屏再按「每行 5 人的间隔」收紧，前排不至于叠成一串
-  kind.k = Math.min(g.hinten ? innerHeight * .115 : innerHeight * .15, innerWidth / 5.6);
+  kind.k = reiheK(g);
   kind.x = g.x + kind.ox;
   kind.footY = g.fussY + kind.oy;
   kind.nameY = g.fussY + kind.k * .2 + kind.oy;
@@ -1000,7 +1006,7 @@ function zeichneMauernFlecken(t) {
     // 重投影：形状随种子定死（干了的墨不重掷），只有锚点跟着架子线走
     const g = platzGeometrie(f.reihe * KINDER_PRO_REIHE);
     f.x = innerWidth * f.fx;
-    f.y = g.fussY - Math.min(innerHeight * (f.reihe === 0 ? .115 : .15), innerWidth / 5.6) * .15;
+    f.y = g.fussY - reiheK(g) * .15;
     const alpha = .26 * (1 - alter / 24);
     if (f.media === 'marker') {
       const rgb = WASH_POOL[Math.min(WASH_POOL.length - 1, Math.floor((f.farbe ?? .5) * WASH_POOL.length))];
@@ -1060,7 +1066,7 @@ function zeichneWandGeister(t) {
     const alter = t - f.von;
     if (alter > 48) { wandGeister.splice(i, 1); continue; }   // 比墨渍（24s）留得久：记忆感
     const g = platzGeometrie(f.reihe * KINDER_PRO_REIHE);
-    const k = Math.min(g.hinten ? innerHeight * .115 : innerHeight * .15, innerWidth / 5.6) * .6;   // 六成高：读作章
+    const k = reiheK(g) * .6;   // 六成高：读作章
     ctx.save();
     ctx.globalAlpha = .13 * (1 - alter / 48);
     drawDoodle(ctx, { ...f.rec, media: 'graphite', farbe: 0 }, innerWidth * f.fx, g.fussY, k, f.von,

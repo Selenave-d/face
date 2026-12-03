@@ -602,10 +602,14 @@ function rahmen(now) {
     const p = plaetze[i], h = leute[i];
     const alpha = clamp(sicht - p.rang, 0, 1);
     if (alpha <= 0) continue;
-    // 看热闹：窗口内自己仍站定、演员还在演 → 传伪指针让头转向演员；真指针凑到 3.4·mass 醒觉圈内时让位
-    // （优先级：指针近身 > 看热闹 > 指针跟随 > 游走）；观众自己一动（回礼/传染/被逗）窗口条件自动失效
+    // 看热闹：窗口内自己仍站定、演员还在演且仍可见 → 传伪指针让头转向演员；真指针凑到 3.4·mass 醒觉圈内时让位
+    // （优先级：指针近身 > 看热闹 > 指针跟随 > 游走）；观众自己一动（回礼/传染/被逗）窗口条件自动失效；
+    // 演员可见度一并验：滑块快速拉低后演员已淡出（不可见者 update 停跑、akName 冻在非 stand 不能自愈），
+    // 不验的话观众会朝空位转头至多 2.2s
+    const darstellerIx = h.schautAuf ? leute.indexOf(h.schautAuf) : -1;
     const zuschauert = h.schautBis > t && h.akName === 'stand' && !h.akVon
-      && h.schautAuf && leute.indexOf(h.schautAuf) >= 0 && h.schautAuf.akName !== 'stand';
+      && darstellerIx >= 0 && h.schautAuf.akName !== 'stand'
+      && clamp(sicht - plaetze[darstellerIx].rang, 0, 1) > 0;
     if (zuschauert && !(pointer.active && Math.hypot(pointer.x - h.cx, pointer.y - h.cy) < h.mass * 3.4)) {
       ZUSCHAU_ZEIGER.x = h.schautAuf.cx + (Math.sign(h.schautAuf.cx - h.cx) || 1) * h.mass * 6.3;
       ZUSCHAU_ZEIGER.y = h.schautAuf.cy;
