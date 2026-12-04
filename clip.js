@@ -230,8 +230,9 @@ function zeichneBlatt(t) {
       [schnitt, es, .10, 'randton1'], [schnitt, 1.8 * es, .05, 'randton2'],
     ]) s.zug(gelb(seg, d), { spur, w: 1.2, deckung: a, farbe: 'rgba(160,120,70,1)', einlagig: true });
   }
-  // 陈年锈斑（foxing）：3~6 个淡锈色小点压在全部墨迹之下，偏下半张（铅字栏最真实）；
-  // 旧斑干透了，不随 8fps 沸腾——与合影页"干了的墨渍"同一决策
+  // 陈年锈斑（foxing）：3~6 个淡锈色洇斑压在全部墨迹之下，偏下半张（铅字栏最真实）；
+  // 三层不同心的洇边圆（半径带种子抖动、起角微错）——photo 墙渍 kreisPts 同族手笔，clip 不载
+  // doodle.js 就地一小段；旧斑干透了，不随 8fps 沸腾——形状只吃 saat，建账时一次定死
   if (fleckMemo.saat !== saat) {
     const fr = strom(saat, 'fleck');
     fleckMemo = {
@@ -241,17 +242,25 @@ function zeichneBlatt(t) {
         fy: .3 + fr.n() * .6,
         gr: .012 + fr.n() * .022,             // 半径 ≈ 7~20px（W=600 时）
         a: .04 + fr.n() * .03,                // 斑核不超 .07：再重就成牛皮纸了
+        ringe: [1, .62, .34].map(() =>        // 单位向量存形状，画时乘 gr*W*k 随纸宽缩放
+          Array.from({ length: 11 }, () => {
+            const w = fr.n() * Math.PI * 2;   // 起角微错：三层不同心，读作各自洇开
+            const rr = 1 + (fr.n() - .5) * .5;   // 半径 ±25% 洇边
+            return [Math.cos(w) * rr, Math.sin(w) * rr * .82];
+          })),
       })),
     };
   }
   for (const f of fleckMemo.list) {
     const cx = P + f.fx * W, cy = Q + f.fy * H;
-    for (const [k, da] of [[1, f.a], [.62, f.a * .8], [.34, f.a * .6]]) {
+    f.ringe.forEach((pts, j) => {
+      const r = f.gr * W * [1, .62, .34][j];
       ctx.beginPath();
-      ctx.arc(cx, cy, f.gr * W * k, 0, 7);
-      ctx.fillStyle = `rgba(160,120,70,${da.toFixed(3)})`;
+      pts.forEach((p, k) => (k ? ctx.lineTo(cx + p[0] * r, cy + p[1] * r) : ctx.moveTo(cx + p[0] * r, cy + p[1] * r)));
+      ctx.closePath();
+      ctx.fillStyle = `rgba(160,120,70,${(f.a * [1, .8, .6][j]).toFixed(3)})`;
       ctx.fill();
-    }
+    });
   }
   // 右下投影线，纸片浮在桌面的暗示——偏移量越过撕边振幅（W*.022），
   // 让线稳定落在纸外的桌面上，而不是一半压在撕边填充上读成描边
@@ -640,7 +649,7 @@ function gesichtSchluessel(h) {
   return h.gesicht ? (GESICHT_FOLGE.find((g) => g && GESICHT_FORMEN[g] === h.gesicht) || '?') : '';
 }
 
-function rahmen(now) {
+function rahmen(now, einmal) {
   const t = now / 1000;
   const dt = vorige ? Math.min(t - vorige, .05) : .016;
   vorige = t;
@@ -667,7 +676,7 @@ function rahmen(now) {
     blattMemo = erfasseBlatt(key, g);
     if (wE >= 1) {   // 稳定态：主画布已是成品，overlay 盖上即返，下帧起整张贴回
       titelUeber(t, g); stempelUeber(t, g); datumsStempelZeichnen(t);
-      requestAnimationFrame(rahmen); return;
+      if (!einmal) requestAnimationFrame(rahmen); return;
     }
     papierSchnell();   // 过场：盖掉无缩放底稿，再贴缩放图——此处不画 overlay（帧尾贴回后会画，画了也是被盖的白画）
   }
@@ -702,7 +711,7 @@ function rahmen(now) {
   titelUeber(t, g);
   stempelUeber(t, g);
   datumsStempelZeichnen(t);
-  requestAnimationFrame(rahmen);
+  if (!einmal) requestAnimationFrame(rahmen);
 }
 
 /* 印章 overlay：画在整页记忆之上——换纸落定（wechselZeit+0.3s）后 0.15s 从 1.18 倍缩到 1，
@@ -781,6 +790,7 @@ document.getElementById('neues').addEventListener('click', () => {
   kopf2 = zweitKopf(saat + 1013);   // 头版第二张脸跟着换，别让脸和文案对不上
   wechselZeit = performance.now() / 1000;   // 新纸落定的起点（与 rAF 时间戳同源）
   datumsStempel.length = 0;   // 戳是对这张报的
+  paarBlick = null;   // 互看也是对这张报的：旧 Head 引用滞窗 1.4s 还会让 BLICK_ZEIGER.active 说谎
   try { history.replaceState(null, '', '?seed=' + saat); } catch (e) { /* file:// 可能拒绝 */ }
 });
 
@@ -792,6 +802,7 @@ canvas.addEventListener('pointerdown', (e) => {
   // 纸内肖像：表情连拍（框矩形精确命中——版式函数记账的坐标；命中即换，不吃纸外墨戳那套判定）
   if (portraitOrt) {
     for (const p of portraitOrt) {
+      if (p.kopf !== kopf && p.kopf !== kopf2) continue;   // 换报后首个 miss 帧前的旧记账：旧头已弃，别静默换给看不见的脸
       if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
         gesichtWeiter(p.kopf);
         // 对框互看：版上若还有另一帧（仅头版双肖像），那张脸看向点按处 1.4s——换了表情有人看热闹
@@ -821,8 +832,9 @@ canvas.addEventListener('pointerdown', (e) => {
 // 存图片：从整页记忆（blattMemo 永远是无缩放 1:1 成品）裁出导出 PNG（零依赖）；
 // 四周外扩一点，撕纸边完整入图——直接读主画布的话，换纸过场 0.3s 内点存图会得到缩放中的纸
 document.getElementById('speicher').addEventListener('click', () => {
-  // 换一张后一帧的竞态：saat 已变、memo 还是旧报纸（~16ms 窗口）——先同步驱动一帧重采，导出与文件名同一张纸
-  if (!blattMemo || blattMemo.key.split('|')[2] !== String(saat)) rahmen(performance.now());
+  // 换一张后一帧的竞态：saat 已变、memo 还是旧报纸（~16ms 窗口）——先同步驱动一帧重采，导出与文件名同一张纸；
+  // einmal=单发：照常自排 rAF 的话这次直调会叠出第二条循环，往后每帧画两遍永续（rAF 回调只收时间戳一个参，天然区分直调）
+  if (!blattMemo || blattMemo.key.split('|')[2] !== String(saat)) rahmen(performance.now(), true);
   if (!blattMemo) return;
   const g = blattGeometrie();
   const ex = Math.max(0, g.x - g.w * .035), ey = Math.max(0, g.y - g.w * .035);

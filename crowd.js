@@ -490,6 +490,43 @@ function bowErwiderungTick(t) {
   }
 }
 
+/* 有样学样：演员收工那一帧，还在看他的围观者约六成会在 0.6-1.0s 后复演同款一次——
+ * 朋友间传染的热情（围观判定本就只在 ≤5.5 人的小群体触发，天然是「熟人学熟人」的场）。
+ * 队列照 niesAnsteck 语义（Head 引用+绝对时刻、到点即删、feier 清残弹、fire 前重验、indexOf=-1 兜 resize）；
+ * nachahmung 是复演代际标记：学来的动作收工不再传（一学即止，不会全班接力跳）；
+ * highfiveR/L 是成对动作，单人复演读作残肢，不入可学集；被逗出来的 wave 也算——戳一下他、旁边人跟着学，页面才应人 */
+const nachahmung = [];
+function nachahmen(schauspieler, name, t) {
+  if (name === 'highfiveR' || name === 'highfiveL') return;
+  if (Math.random() >= .6) return;
+  const sicht = sichtbarAus(wert);
+  const kandidaten = [];
+  for (let j = 0; j < leute.length; j++) {
+    const n2 = leute[j];
+    if (n2 === schauspieler || n2.schautAuf !== schauspieler || n2.schautBis <= t) continue;
+    if (n2.akName !== 'stand' || n2.akVon) continue;
+    if (clamp(sicht - plaetze[j].rang, 0, 1) < 1) continue;
+    kandidaten.push(n2);
+  }
+  if (!kandidaten.length) return;
+  nachahmung.push({ h: kandidaten[(Math.random() * kandidaten.length) | 0], name, bei: t + .6 + Math.random() * .4 });
+}
+function nachahmungTick(t) {
+  for (let k = nachahmung.length - 1; k >= 0; k--) {
+    const e = nachahmung[k];
+    if (t < e.bei) continue;
+    nachahmung.splice(k, 1);
+    if (feier) continue;                                // 满编庆祝接管：清残弹
+    const i = leute.indexOf(e.h);
+    if (i < 0) continue;                                // 跨档缩编把人收走了
+    if (e.h.akName !== 'stand' || e.h.akVon) continue;  // 0.6-1.0s 里可能已被逗弄/掷中，开火前再验
+    if (clamp(sichtbarAus(wert) - plaetze[i].rang, 0, 1) < 1) continue;
+    e.h.nachahmung = true;
+    if (e.name === 'sneeze') e.h.niesKontakt = true;   // 学来的喷嚏是二手的：不再开传染链（否则 sneeze→复演→传染→复演 可隔代接力）
+    e.h.setAktion(e.name, t, AKTIONEN[e.name].periode);
+  }
+}
+
 let knallStift = null, knallTick = -1;
 
 function raketenZeichnen(t) {
@@ -584,6 +621,7 @@ function rahmen(now) {
   kleinTick(t);
   niesAnsteckTick(t);
   bowErwiderungTick(t);
+  nachahmungTick(t);
 
   // 地面线：比最前排的脚再低几像素，画在人群后面，身体自然盖住脚后的线
   const bt = Math.floor(t * 8);
@@ -602,13 +640,14 @@ function rahmen(now) {
     const p = plaetze[i], h = leute[i];
     const alpha = clamp(sicht - p.rang, 0, 1);
     if (alpha <= 0) continue;
-    // 看热闹：窗口内自己仍站定、演员还在演且仍可见 → 传伪指针让头转向演员；真指针凑到 3.4·mass 醒觉圈内时让位
+    // 看热闹：窗口内自己仍站定、演员还在演（含收尾 0.25s 回位插值段——动作没停稳观众不看半拍戏）且仍可见
+    // → 传伪指针让头转向演员；真指针凑到 3.4·mass 醒觉圈内时让位
     // （优先级：指针近身 > 看热闹 > 指针跟随 > 游走）；观众自己一动（回礼/传染/被逗）窗口条件自动失效；
     // 演员可见度一并验：滑块快速拉低后演员已淡出（不可见者 update 停跑、akName 冻在非 stand 不能自愈），
     // 不验的话观众会朝空位转头至多 2.2s
     const darstellerIx = h.schautAuf ? leute.indexOf(h.schautAuf) : -1;
     const zuschauert = h.schautBis > t && h.akName === 'stand' && !h.akVon
-      && darstellerIx >= 0 && h.schautAuf.akName !== 'stand'
+      && darstellerIx >= 0 && (h.schautAuf.akName !== 'stand' || h.schautAuf.akVon)
       && clamp(sicht - plaetze[darstellerIx].rang, 0, 1) > 0;
     if (zuschauert && !(pointer.active && Math.hypot(pointer.x - h.cx, pointer.y - h.cy) < h.mass * 3.4)) {
       ZUSCHAU_ZEIGER.x = h.schautAuf.cx + (Math.sign(h.schautAuf.cx - h.cx) || 1) * h.mass * 6.3;
@@ -632,6 +671,13 @@ function rahmen(now) {
       }
     }
     if (h.akName === 'stand') h.geschaut = false;   // 回到站定即重置（下一次动作再触发一轮围观）
+    // 有样学样的帧沿：动作回 stand 那一拍 = 收工——还在被看的演员请围观者稍后复演同款（学来的不传）
+    if (h.letzterAk === undefined) h.letzterAk = h.akName;
+    if (h.akName === 'stand' && h.letzterAk !== 'stand') {
+      if (!h.nachahmung) nachahmen(h, h.letzterAk, t);
+      h.nachahmung = false;   // 代际标记用完即清，下一个自己的动作重新可学
+    }
+    h.letzterAk = h.akName;
     // 打喷嚏：打出来那一下（起手 .63s，pose 前顿段起点）闭一下眼；blinzeltBis 顺手把精灵换帧率提到 24fps
     if (h.akName === 'sneeze') {
       if (!h.niesBl && t - h.akSeit > .63) { h.niesBl = true; h.blinzeltBis = t + .14; niesAnsteckung(i, t); }

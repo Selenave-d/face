@@ -399,6 +399,11 @@ let rausFertig = false;       // 补位是否已执行（幂等，冻结时间�
 let ergebnis = null;          // { name, basis, mult, punkte, dim, notes }
 let bannerBis = 0;
 
+// 下课铃：顶带挂一只小手绘铃，偶尔自己晃 1.2s——全班抬头看它一眼（纯视觉无声音，全站静默立场同
+// 「铅笔沙沙声」缓办）。开场 35-60s 头一回，之后每 40-75s 一回；只在 idle 相响（拍照/换班让路）
+let glockeNaechste = 35 + Math.random() * 25;
+let glockeBis = -9, glockeX = 0, glockeY = 26, glockeT = 0;   // glockeT=响起时刻（摆动相位零点）
+
 // 道具：已收物件（最多 6，收满替换最旧）与二选一状态
 const besitz = [];
 let draft = null;             // { items:[a,b], seit, wahl, wahlT, umgesetzt }
@@ -1266,6 +1271,36 @@ function schlafAnsteckTick(t) {
   }
 }
 
+/* ================= 下课铃 ================= */
+
+function glockeTick(t) {
+  if (t < glockeNaechste) return;
+  if (phase !== 'idle') { glockeNaechste = t + 8; return; }   // 过场中等 idle：稍后再响
+  glockeBis = t + 1.2; glockeT = t;
+  glockeX = innerWidth * .62; glockeY = 26;   // 顶带空白：桌面总分 y64 居中、移动端总分靠左，.62 处两边都空
+  glockeNaechste = t + 40 + Math.random() * 35;
+}
+
+/* 铃本体：画布顶缘垂下一根短线的小手绘铃（窄肩宽裙的钟形轮廓+铃口+铃舌），
+ * 响时绕挂点晃两下收停（摆角先急后缓、窗末归零）。架子线同层墙件，8fps 换笔同款 */
+function zeichneGlocke(t) {
+  if (t >= glockeBis) return;
+  const dauer = t - glockeT;
+  const aussch = Math.sin(dauer * 11) * .32 * Math.pow(1 - dauer / 1.2, 1.4);
+  const s = wandPenne(t);
+  ctx.save();
+  ctx.translate(glockeX, 4);   // 挂点钉在画布顶缘
+  ctx.rotate(aussch);
+  s.zug([{ x: 0, y: 0 }, { x: 0, y: 10 }], { spur: 'glockeschnur', w: 1.1, farbe: TINTE, deckung: .7 });
+  s.zug([
+    { x: -7, y: 30 }, { x: -7.5, y: 22 }, { x: -5, y: 15 }, { x: -2, y: 11 },
+    { x: 2, y: 11 }, { x: 5, y: 15 }, { x: 7.5, y: 22 }, { x: 7, y: 30 },
+  ], { spur: 'glocke', w: 1.5, farbe: TINTE, deckung: .85 });
+  s.zug([{ x: -8.5, y: 30.5 }, { x: 8.5, y: 30.5 }], { spur: 'glockerand', w: 1.5, farbe: TINTE, deckung: .85 });
+  s.zug([{ x: 0, y: 31 }, { x: 0, y: 34.5 }], { spur: 'glockekloppel', w: 1.4, farbe: TINTE, deckung: .8 });
+  ctx.restore();
+}
+
 /* ================= 主循环 ================= */
 
 let vorige = 0;
@@ -1277,6 +1312,7 @@ function rahmen(now) {
 
   phaseTick(t);
   schlafAnsteckTick(t);   // 打盹传染到点开火
+  glockeTick(t);          // 下课铃到点就响
 
   // 过场位移（按绝对时间，冻结时间下也确定）
   for (const kind of kinder) {
@@ -1291,6 +1327,7 @@ function rahmen(now) {
 
   papierSchnell();
   regale(t);
+  zeichneGlocke(t);   // 下课铃挂顶带：架子线同层墙件
   zeichneRegalDeko(t);   // 架上陈设：站在空档里当布景，画在孩子之前形成层次
   zeichneMauernFlecken(t);
   zeichneWandGeister(t);   // 离场孩子的淡影钉在墙上：墨渍之后、孩子们之前   // 墨渍在墙上：贴纸之前、孩子们最后
@@ -1376,6 +1413,10 @@ function rahmen(now) {
         zx = -Math.sign(pointer.x - kind.x || 1) * .7;              // 躲：背向指针瞟开（正上方躲右）
         zy = .3;                                                     // 略垂眼更怯
       }
+    }
+    else if (t < glockeBis) {   // 下课铃：那 1.2s 全班看向铃（kamera > tipp > 害羞 > 铃 > 指针/游走——占着的都让铃）
+      zx = clamp((glockeX - kind.x) / (kind.k * 2.4), -1, 1);
+      zy = clamp((glockeY - (kind.footY - kind.k)) / (kind.k * 2.4), -1, 1);
     }
     const gleit = 1 - Math.exp(-dt * 8);
     kind.bx += (zx - kind.bx) * gleit;
