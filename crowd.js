@@ -671,10 +671,10 @@ function rahmen(now) {
       }
     }
     if (h.akName === 'stand') h.geschaut = false;   // 回到站定即重置（下一次动作再触发一轮围观）
-    // 有样学样的帧沿：动作回 stand 那一拍 = 收工——还在被看的演员请围观者稍后复演同款（学来的不传）
+    // 有样学样的帧沿：动作回 stand 那一拍 = 收工——还在被看的演员请围观者稍后复演同款（学来的不传、庆祝中不学）
     if (h.letzterAk === undefined) h.letzterAk = h.akName;
     if (h.akName === 'stand' && h.letzterAk !== 'stand') {
-      if (!h.nachahmung) nachahmen(h, h.letzterAk, t);
+      if (!h.nachahmung && !feier) nachahmen(h, h.letzterAk, t);
       h.nachahmung = false;   // 代际标记用完即清，下一个自己的动作重新可学
     }
     h.letzterAk = h.akName;

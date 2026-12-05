@@ -337,6 +337,28 @@ function makeStift(ctx, seed, tinte, breitenSkala, tick) {
 // 线宽随头的大小亚线性缩放：大头不会让线等比变粗
 const stiftSkala = (mass) => clamp(Math.pow(95 / Math.max(1, mass), .4), .62, 1.3);
 
+/* 手绘虚线框：按边独立取整地逐段模拟（原 clip.js 就地生长，photo 征集令也要用——收进引擎）。
+ * 全部段共用一个 spur——整圈共享同一张噪声表、同相位呼吸，读作一笔画成的一个物；
+ * farbe 不传走笔自己的墨色（clip 失物框），传了用指定色（photo 征集令的锈红） */
+function gestrichelt(s, x, y, bw, bh, spur, pitch, anteil = .6, farbe) {
+  const kanten = [
+    [{ x, y }, { x: x + bw, y }], [{ x: x + bw, y }, { x: x + bw, y: y + bh }],
+    [{ x: x + bw, y: y + bh }, { x, y: y + bh }], [{ x, y: y + bh }, { x, y }],
+  ];
+  for (const [a, e] of kanten) {
+    const len = Math.hypot(e.x - a.x, e.y - a.y);
+    const n = Math.max(2, Math.round(len / pitch));   // 该边段数
+    const t = len / n;
+    for (let i = 0; i < n; i++) {
+      const u0 = i * t, u1 = (i + anteil) * t;        // 实线占节距的 anteil
+      s.zug([
+        { x: a.x + (e.x - a.x) * u0 / len, y: a.y + (e.y - a.y) * u0 / len },
+        { x: a.x + (e.x - a.x) * u1 / len, y: a.y + (e.y - a.y) * u1 / len },
+      ], { spur, w: 1.2, deckung: .8, eckig: true, ...(farbe ? { farbe } : {}) });
+    }
+  }
+}
+
 /* ================= 颅骨：参数化壳 + 剪影 ================= */
 
 const KAMERA = 4.2;

@@ -587,10 +587,14 @@ function phaseTick(t) {
     for (const i of gewaehlt) {
       const kind = kinder[i];
       kind.zustand = 'geht'; kind.seit = t; kind.face = 'weint';
-      {   // 墙影：不论介质，离场就留影（墙记的是「人来过」，不是介质的渗漏）
+      {   // 墙影：不论介质，离场就留影（墙记的是「人来过」，不是介质的渗漏）；
+        // 横向让位按补位孩子的半宽放（.62k 的 1.1-1.3 倍）：偏移翻过孩子身侧、落进邻位间隙带——
+        // 旧 ±6% 槽宽翻不过前排名义 ~65px 的半宽，约六成影子被新孩子整个盖死，「留影」常态不可见
         const rG = strom(kind.rec.seed, 'wandafrisch');
+        const basis = (kind.platz % KINDER_PRO_REIHE + .5) / KINDER_PRO_REIHE;
+        const abweis = (rG.n() < .5 ? -1 : 1) * (1.1 + rG.n() * .2) * .62 * kind.k / innerWidth;
         wandGeister.push({
-          fx: Math.min(.97, Math.max(.03, (kind.platz % KINDER_PRO_REIHE + .5) / KINDER_PRO_REIHE + (rG.n() - .5) * .12)),
+          fx: Math.min(.97, Math.max(.03, basis + abweis)),
           reihe: Math.floor(kind.platz / KINDER_PRO_REIHE),
           rec: kind.rec, von: t,
         });
@@ -872,8 +876,9 @@ function zeichneGesamt() {
   ctx.restore();
 }
 
-// 班级征集令：手绘虚线小广告框（楷体）——贴在左上标题下的空白墙带，避开 banner 与右侧过滤器
-function zeichneZiel() {
+// 班级征集令：手绘虚线小广告框（楷体）——贴在左上标题下的空白墙带，避开 banner 与右侧过滤器；
+// 框走 gestrichelt 手绘逐段虚线（clip 失物框同族语言，本页曾是的机打 setLineDash 是全站唯一违和）
+function zeichneZiel(t) {
   if (!ziel) return;
   const txt = `征集令 ${ziel} ×1.5`;
   ctx.save();
@@ -882,11 +887,7 @@ function zeichneZiel() {
   const bw = ctx.measureText(txt).width + 20;
   ctx.translate((innerWidth < 720 ? 16 : 34) + bw / 2, innerWidth < 720 ? 128 : 112);
   ctx.rotate(-.02);
-  ctx.strokeStyle = '#b0654a';
-  ctx.setLineDash([6, 4]);
-  ctx.lineWidth = 1.2;
-  ctx.strokeRect(-bw / 2, -11, bw, 22);
-  ctx.setLineDash([]);
+  gestrichelt(wandPenne(t), -bw / 2, -11, bw, 22, 'zielrahmen', 10, .62, '#b0654a');
   ctx.fillStyle = '#b0654a';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1115,9 +1116,11 @@ function abZeichnen(c, st, ab, w, band, h, qt, mob) {
     c.save();
     c.translate(20, h - band / 2 + 1);
     c.rotate(.35);
-    c.strokeStyle = '#b0654a';
-    c.lineWidth = 1.1;
-    c.strokeRect(-ss, -ss, ss * 2, ss * 2);
+    // 框走红笔（clip 朱红大章同族「盖出来的印」；spitz 0=恒宽——13px 微框不随短段收尖变虚）——
+    // 贴纸烘一次，固定 tick 静噪、种子吃首孩：同张贴纸同印，各张各异
+    makeStift(c, ab.recs[0].seed, '#b0654a', 1, 1).zug([
+      { x: -ss, y: -ss }, { x: ss, y: -ss }, { x: ss, y: ss }, { x: -ss, y: ss }, { x: -ss, y: -ss },
+    ], { spur: 'abstempel', w: 1.1, deckung: .9, eckig: true, spitz: 0, wackel: .4 });
     c.font = `${mob ? 7 : 9}px "Kaiti", "STKaiti", "楷体", serif`;
     c.fillStyle = '#b0654a';
     c.fillText(ab.stempel, 0, 0);
@@ -1461,7 +1464,7 @@ function rahmen(now) {
     && kinder.indexOf(hoverKind) >= 0) zeichneNotiz(hoverKind);
 
   zeichneGesamt();
-  zeichneZiel();
+  zeichneZiel(t);
   zeichneBanner(t);
   zeichneBesitz(t);
   zeichneDraft(t);

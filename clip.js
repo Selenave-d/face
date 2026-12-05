@@ -383,41 +383,38 @@ function falte(s, P, W, fy) {
     { spur: 'falteLicht', w: .8, deckung: .09, eckig: true, farbe: '#fffdf6' });
 }
 
-// 虚线框（寻物启事的"失物缩略照"）：按边独立取整地逐段模拟。
-// 全部段共用一个 spur——44 段共享同一张噪声表，整圈同相位呼吸，读作一笔画成的一个物
-function gestrichelt(s, x, y, bw, bh, spur, pitch, anteil = .6) {
-  const kanten = [
-    [{ x, y }, { x: x + bw, y }], [{ x: x + bw, y }, { x: x + bw, y: y + bh }],
-    [{ x: x + bw, y: y + bh }, { x, y: y + bh }], [{ x, y: y + bh }, { x, y }],
-  ];
-  for (const [a, e] of kanten) {
-    const len = Math.hypot(e.x - a.x, e.y - a.y);
-    const n = Math.max(2, Math.round(len / pitch));   // 该边段数
-    const t = len / n;
-    for (let i = 0; i < n; i++) {
-      const u0 = i * t, u1 = (i + anteil) * t;        // 实线占节距的 anteil
-      s.zug([
-        { x: a.x + (e.x - a.x) * u0 / len, y: a.y + (e.y - a.y) * u0 / len },
-        { x: a.x + (e.x - a.x) * u1 / len, y: a.y + (e.y - a.y) * u1 / len },
-      ], { spur, w: 1.2, deckung: .8, eckig: true });
-    }
+// 虚线框 gestrichelt 已收编进 app.js（photo 征集令同用；farbe 参为新增，本页失物框照旧走笔墨色）
+
+/* 印章的红笔：主画布按 8fps 缓存（stempelUeber 每帧调），导出画布一次性现做——
+ * 两张画布各自 bind，不能共用一支笔 */
+let stempelFeder = null, stempelFederTick = -1;
+function stempelfeder(ziel) {
+  const tick = Math.floor(performance.now() / 1000 * 8);
+  if (ziel === ctx) {
+    if (stempelFederTick !== tick || !stempelFeder) { stempelFeder = makeStift(ziel, 4242, STEMPEL_ROT, 1, tick); stempelFederTick = tick; }
+    return stempelFeder;
   }
+  return makeStift(ziel, 4242, STEMPEL_ROT, 1, tick);
 }
 
 function stempel(tx, W, ax, ay, text, k = 1, ziel = ctx) {   // ziel：导出补章走 out 画布（曾画到主画布——导出 PNG 里没有章）
-  // 朱红印章：压在标题右端，双框 + 楷体，微微歪；k=1.18→1 是落章的「啪」手感（overlay 用）
+  // 朱红印章：压在标题右端，双框 + 楷体，微微歪；k=1.18→1 是落章的「啪」手感（overlay 用）。
+  // 框走红笔（盖出来的印边不齐——wackel 是章的呼吸；双框同一 spur 同相位，读作同一枚章的两圈）；
+  // .06 缺墨重影保留机画：重影本就是「套歪了」的语义，齐了反而不像套歪
+  const s = stempelfeder(ziel);
   ziel.save();
   const stW = W * .14, stH = W * .1;
   ziel.translate(ax, ay);
   ziel.rotate(-.12);
   ziel.scale(k, k);
+  const rahmen = (x, y, bw2, bh2, w2) => s.zug([
+    { x, y }, { x: x + bw2, y }, { x: x + bw2, y: y + bh2 }, { x, y: y + bh2 }, { x, y },
+  ], { spur: 'stempelrahmen', w: w2, deckung: .8, eckig: true, spitz: 0, wackel: .8 });   // spitz 0=恒宽等重；wackel .8px=胶章边缘的不齐
+  rahmen(-stW / 2, -stH / 2, stW, stH, 2.2);
+  rahmen(-stW / 2 + 3, -stH / 2 + 3, stW - 6, stH - 6, 1);
   ziel.strokeStyle = STEMPEL_ROT;
-  ziel.lineWidth = 2.2;
-  ziel.globalAlpha = .8;
-  ziel.strokeRect(-stW / 2, -stH / 2, stW, stH);
-  ziel.lineWidth = 1;
-  ziel.strokeRect(-stW / 2 + 3, -stH / 2 + 3, stW - 6, stH - 6);
   ziel.globalAlpha = .06;   // 油墨不匀：内框再压一遍，斜错半像素的缺墨重影
+  ziel.lineWidth = 1;
   ziel.strokeRect(-stW / 2 + 3.5, -stH / 2 + 2.5, stW - 6, stH - 6);
   ziel.globalAlpha = .8;    // 文字照旧足墨
   ziel.fillStyle = STEMPEL_ROT;
@@ -727,9 +724,12 @@ function stempelUeber(t, g) {
 /* 日期墨戳 overlay：编辑部收文的「收讫」小章——灰墨单框 + Courier 日期，0.15s 1.18→1
  * 盖下（stempelUeber 同款手感），落定后静态重绘；永不入底片也不入导出（桌面交互态，非版面元素） */
 let datumsStempel = [];   // { x, y, seit, dreh, text }：纸外桌面点击落点，上限 3 枚 FIFO
+let datumsFeder = null, datumsFederTick = -1;   // 墨戳的灰笔：按 8fps 换（干墨也跟全站笔沸节奏）
 function datumsStempelZeichnen(t) {
   const g = blattGeometrie();
   const f = Math.max(7, Math.round(g.w * .016));   // 手机小纸字号下限 7px
+  const tick = Math.floor(t * 8);
+  if (datumsFederTick !== tick) { datumsFeder = makeStift(ctx, 7171, '#7a7268', 1, tick); datumsFederTick = tick; }
   for (const st of datumsStempel) {
     const u = Math.min(1, Math.max(0, (t - st.seit) / .15));
     ctx.save();
@@ -739,9 +739,9 @@ function datumsStempelZeichnen(t) {
     ctx.globalAlpha = .55;
     ctx.font = `${f}px "Courier New", monospace`;
     const bw = ctx.measureText(st.text).width + f * 1.6, bh = f * 2.6;
-    ctx.strokeStyle = '#7a7268';
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+    datumsFeder.zug([   // 框同走笔：与朱红大章同一族「盖出来的印」（wackel 小一档——灰戳本就更轻）
+      { x: -bw / 2, y: -bh / 2 }, { x: bw / 2, y: -bh / 2 }, { x: bw / 2, y: bh / 2 }, { x: -bw / 2, y: bh / 2 }, { x: -bw / 2, y: -bh / 2 },
+    ], { spur: 'datumswickel', w: 1.2, deckung: .55, eckig: true, spitz: 0, wackel: .5 });
     ctx.fillStyle = '#7a7268';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
