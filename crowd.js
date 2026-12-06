@@ -40,7 +40,7 @@ function platzeLegen() {
   // （跨过 720/1100 宽度档时人数变了，站位会整体重排；同档内 resize 稳定）
   while (leute.length < anzahl) leute.push(new Head(saat + leute.length * 7));
   leute.length = anzahl;
-  for (const h of leute) headCache(h);
+  for (const h of leute) if (!h.tier) headCache(h);
 
   const rand = innerWidth * .04 + 14;
   const spanX = innerWidth - rand * 2;
@@ -52,7 +52,7 @@ function platzeLegen() {
   }
   // 天花板：最高的人（连帽子带名字）不许钻进标题区；超矮窗口（内嵌 iframe 等）兜底为正值，免得负缩放把人倒画
   let spanntMax = 0;
-  for (const h of leute) spanntMax = Math.max(spanntMax, raumBedarf(h).oben + fussWelt(h) + .4);
+  for (const h of leute) if (!h.tier) spanntMax = Math.max(spanntMax, raumBedarf(h).oben + fussWelt(h) + .4);   // 动物个矮不顶天，不进身高预算
   const sumF = REIHEN_FAKTOR.slice(1).reduce((a, b) => a + b, 0);
   mass0 = Math.max(3, Math.min(mass0, (bodenVorn - TITEL_RAUM) / (.48 * sumF + spanntMax * REIHEN_FAKTOR[0])));
   // 量化约 2%：步长取 2 的幂（网格锚在绝对刻度上），同档窗口尺寸算出同一 mass0，
@@ -115,6 +115,22 @@ function platzeLegen() {
     .sort((a, b) => a.key - b.key)
     .forEach((e, rang) => { plaetze[e.i].rang = rang; });
 
+  /* 混物种：种子在深带（v<.38，站在人后）挑两个站位放 doodle 动物——狗/猫/兔/熊，铅笔素描介质
+   * （合影页班级本就全员 doodle 物种，宇宙观一致）。深带整体包揽最靠前的出场序，从中再优先挑
+   * 出场序最前的槽（深而居中）——十二三个朋友时毛朋友必然在场，不用拉到几十人才偶遇。
+   * 动物不演戏不被逗不围观不报名：无 akName 天然被全部社交候选过滤跳过，站着呼吸眨眼就够 */
+  {
+    const tr = strom(saat + 555, 'tiere');
+    const tief = plaetze.map((p, i2) => ({ i: i2, v: p.v, key: p.v * 1e4 + Math.abs(p.x - innerWidth / 2) }))
+      .filter((q) => q.v < .38).sort((a, b) => a.key - b.key).slice(0, 12).map((q) => q.i);
+    for (let n = 0; n < 2 && tief.length; n++) {
+      const ix = tief.splice((tr.n() * tief.length) | 0, 1)[0];
+      const art = ['dog', 'cat', 'rabbit', 'bear'][(tr.n() * 4) | 0];
+      const rec = doodleRecipe(saat + 9000 + ix * 13, { art, media: 'graphite' });
+      leute[ix] = { tier: true, rec, blinkWuerfel: strom(rec.seed, 'blinzeln').n, naeBlink: 1 + tr.n() * 4, blinkBis: 0 };
+    }
+  }
+
   // 报得上名字的前 12 人：名字带离得太近的往下错一行（名字画在人群之上，见 rahmen）
   // 逐级试 17/34/51 直到与所有已放好的名字都错开——只抬一档时三连撞会让两名字落回同一档
   const gesetzt = [];
@@ -133,7 +149,7 @@ function platzeLegen() {
     const h = leute[i];
     h.mass = p.mass;
     h.cx = p.x;
-    h.cy = p.bodenY - fussWelt(h) * p.mass;
+    h.cy = h.tier ? p.bodenY - p.mass * 1.6 : p.bodenY - fussWelt(h) * p.mass;
     h.nameY = p.bodenY + p.mass * .3;
   });
 }
@@ -236,6 +252,7 @@ canvas.addEventListener('click', (e) => {
   for (let i = 0; i < plaetze.length; i++) {
     const p = plaetze[i], h = leute[i];
     if (clamp(sicht - p.rang, 0, 1) < 1) continue;   // 还没站稳的不逗
+    if (h.tier) continue;   // 毛朋友不接逗弄（没有动作系统）——戳了没反应反而像坏了
     const dx = (e.clientX - p.x) / (p.mass * 1.8);   // 椭圆半宽：肩宽加一点余量
     const dy = (e.clientY - (p.bodenY - fussWelt(h) * p.mass * .5)) / (fussWelt(h) * p.mass * .6);
     const d = Math.hypot(dx, dy);
@@ -351,6 +368,7 @@ function feierTick(t) {
     if (feier) {   // true→false 只在这一帧：补一拍全员挥手告别再散，人群不再半拍被掐断冷场
       const sicht = sichtbarAus(wert);
       leute.forEach((h, i) => {
+        if (h.tier) return;   // 毛朋友不参演
         if (clamp(sicht - plaetze[i].rang, 0, 1) < 1) return;   // 没站稳/不可见的不逗（同点击逗弄判据）
         h.setAktion('wave', t, AKTIONEN.wave.periode);   // 2.2s 后经引擎 akBis 自动回 stand
       });
@@ -361,6 +379,7 @@ function feierTick(t) {
   // 全员周期性庆祝：多数人起跳，散着几个挥手/跳舞的，像真的在欢呼（name-me 式）
   if (t >= sprungBei) {
     leute.forEach((h, i) => {
+      if (h.tier) return;   // 毛朋友不庆祝——人跳它们看着，正是动物在人群里的样子
       if (h.akBis > t + .05) return;   // 上一拍的动作还没演完：让它演完，下一拍归队
       const art = i % 6;
       const name = art === 1 ? 'wave' : art === 4 ? 'dance' : 'jump';
@@ -640,6 +659,16 @@ function rahmen(now) {
     const p = plaetze[i], h = leute[i];
     const alpha = clamp(sicht - p.rang, 0, 1);
     if (alpha <= 0) continue;
+    // 混物种支路：毛朋友只呼吸眨眼——地面接触交给 drawDoodle 自带的 zeichneBoden
+    // （不另画三线影，免得双接地记号），个头取深排邻居的六成（1.65k≈0.6×人高：大狗大熊的尺码）
+    if (h.tier) {
+      const qt = Math.floor(t * 12) / 12;
+      if (qt > h.naeBlink) { h.blinkBis = qt + .14; h.naeBlink = qt + 2 + h.blinkWuerfel() * 5; }
+      if (alpha < 1) ctx.globalAlpha = alpha;
+      drawDoodle(ctx, h.rec, p.x, p.bodenY, p.mass * 2.9, t, { blink: qt < h.blinkBis, face: 'ruhig' });
+      ctx.globalAlpha = 1;
+      continue;
+    }
     // 看热闹：窗口内自己仍站定、演员还在演（含收尾 0.25s 回位插值段——动作没停稳观众不看半拍戏）且仍可见
     // → 传伪指针让头转向演员；真指针凑到 3.4·mass 醒觉圈内时让位
     // （优先级：指针近身 > 看热闹 > 指针跟随 > 游走）；观众自己一动（回礼/传染/被逗）窗口条件自动失效；
@@ -734,6 +763,7 @@ function rahmen(now) {
       const p = plaetze[i];
       const alpha = clamp(sicht - p.rang, 0, 1);
       if (alpha <= 0) continue;
+      if (leute[i].tier) continue;   // 毛朋友不报名——名字是给叫得出的人的
       if (alpha < 1) ctx.globalAlpha = alpha;
       ctx.fillText(leute[i].dna.name, p.x, p.bodenY + p.mass * .3 + (p.nameHub || 0));
     }
@@ -784,7 +814,10 @@ function resize() {
 }
 addEventListener('resize', resize);
 // GPU 上下文恢复后精灵底片被清空——置空让下一帧 miss 重烘（app.js 层已清 papier/grain/heads）
-canvas.addEventListener('contextrestored', () => leute.forEach((h) => { h.sprite = undefined; h.cache.stift = null; h.cache.stiftCtx = null; }));
+canvas.addEventListener('contextrestored', () => leute.forEach((h) => {
+  if (h.tier) return;   // 动物直绘无精灵无缓存，上下文恢复后下一帧照画
+  h.sprite = undefined; h.cache.stift = null; h.cache.stiftCtx = null;
+}));
 resize();
 requestAnimationFrame(rahmen);
 

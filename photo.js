@@ -352,13 +352,16 @@ addEventListener('keydown', (e) => {
 
 /* 长按逗一下：按住一个孩子 ~0.4s 循环换表情（单击仍是选择/取消，互不干扰） */
 const FOLGE = ['ruhig', 'froh', 'boese', 'angst', 'weint', 'schlaeft'];
-/* 换脸公共段：长按逗一下与键盘 Enter/空格共用。清 laune/害羞计时、seit 重记「怕 2 秒」
- * 都是载荷——抄漏 seit 的话主循环的 angst 2s 回收下一帧就把刚换的表情吃掉 */
+/* 换脸公共段：长按逗一下与键盘 Enter/空格共用。清害羞计时、seit 重记「怕 2 秒」都是载荷——
+ * 抄漏 seit 的话主循环的 angst 2s 回收下一帧就把刚换的表情吃掉。手动表情也走 laune 通道 2.5s 回收
+ * （借用既有回收：否则 froh/boese/weint/schlaeft 换上就永不回平静，手动 schlaeft 会永久打盹飘 z、
+ * 该孩子从此不再有自动小情绪——laune 为空把入队点也堵死了） */
 function gesichtWeiter(kind, t) {
-  kind.laune = null;                     // 手动表情优先，压过自动小情绪
   kind.angestarrtSeit = 0; kind.schuechternVon = 0; kind.schuechternBis = 0;   // 换脸也清害羞（别等余韵）
   const i = FOLGE.indexOf(kind.face);
   kind.face = FOLGE[(i >= 0 ? i + 1 : 1) % FOLGE.length];
+  kind.laune = kind.face;                // 挂上 laune 让既有回收通道接管：2.5s 后自动回 ruhig
+  kind.launeBis = t + 2.5;
   kind.hopT = t;                         // 换表情小跳一下：输入要有即时可见反馈
   kind.seit = t;                         // 「怕 2 秒」重新计时——换到怕不会下一帧就被入场逻辑弹回平静
   kind.hopAmp = .2;
@@ -589,10 +592,12 @@ function phaseTick(t) {
       kind.zustand = 'geht'; kind.seit = t; kind.face = 'weint';
       {   // 墙影：不论介质，离场就留影（墙记的是「人来过」，不是介质的渗漏）；
         // 横向让位按补位孩子的半宽放（.62k 的 1.1-1.3 倍）：偏移翻过孩子身侧、落进邻位间隙带——
-        // 旧 ±6% 槽宽翻不过前排名义 ~65px 的半宽，约六成影子被新孩子整个盖死，「留影」常态不可见
+        // 旧 ±6% 槽宽翻不过前排名义 ~65px 的半宽，约六成影子被新孩子整个盖死，「留影」常态不可见。
+        // 窄窗（720px 档）邻位内缘离槽心只 ~64px，让位按槽距 42% 钳制——影心不越进邻位身下读作「躲人身后」
         const rG = strom(kind.rec.seed, 'wandafrisch');
         const basis = (kind.platz % KINDER_PRO_REIHE + .5) / KINDER_PRO_REIHE;
-        const abweis = (rG.n() < .5 ? -1 : 1) * (1.1 + rG.n() * .2) * .62 * kind.k / innerWidth;
+        const abweisPx = Math.min((1.1 + rG.n() * .2) * .62 * kind.k, innerWidth / KINDER_PRO_REIHE * .42);
+        const abweis = (rG.n() < .5 ? -1 : 1) * abweisPx / innerWidth;
         wandGeister.push({
           fx: Math.min(.97, Math.max(.03, basis + abweis)),
           reihe: Math.floor(kind.platz / KINDER_PRO_REIHE),
