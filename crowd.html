@@ -33,7 +33,14 @@
     padding: 9px 18px 8px 21px; cursor: pointer; user-select: none;
   }
   #andere:hover { color: #2b2320; border-color: #2b2320; }
-  @media (max-width: 844px) { #andere { display: none; } }   /* 845 起按钮不再盖住滑块右端（满 500 触发区） */
+  #teilen {   /* 分享镜像「换一群」落在左下：同一颗按钮的语言，滑块居中不与它相撞 */
+    position: fixed; left: 34px; bottom: 48px;
+    font: 12px/1 "Courier New", monospace; letter-spacing: 3px; color: #7a7268;
+    background: transparent; border: 1px solid #c9c1b5; border-radius: 999px;
+    padding: 9px 18px 8px 21px; cursor: pointer; user-select: none;
+  }
+  #teilen:hover { color: #2b2320; border-color: #2b2320; }
+  @media (max-width: 844px) { #andere, #teilen { display: none; } }   /* 845 起按钮不再盖住滑块右端（满 500 触发区） */
   /* 手机端：标题换行、计数下移、导航收紧、去双击缩放（滑块本身已支持触屏） */
   @media (max-width: 719px) {
     body { overscroll-behavior: none; }
@@ -59,6 +66,7 @@
 <div id="schieber" role="slider" tabindex="0" aria-label="朋友人数"
      aria-valuemin="1" aria-valuemax="500" aria-valuenow="1" aria-valuetext="1 个朋友"></div>
 <button id="andere">换 一 群</button>
+<button id="teilen">分 享</button>
 <script src="app.js"></script>
 <script src="doodle.js"></script>
 <script src="crowd.js"></script>

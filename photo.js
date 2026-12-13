@@ -565,8 +565,9 @@ function neueKlasse() {
   const t = performance.now() / 1000;
   for (let p = 0; p < KINDER_PRO_REIHE * 2; p++) {
     // 全员从两侧走进来（复用 rein 的入场字段；rahmen 的 kommt 动画不吃 phase）
+    // 'kommt' 别写成 'kommen'——驱动/补位/魇墨晕/缩窗重算四处都认 'kommt'，拼错则全班冻在入场半途
     const kind = neuesKind(p);
-    kind.zustand = 'kommen';
+    kind.zustand = 'kommt';
     kind.seit = t;
     kind.face = 'angst';
     kind.ox0 = (p % KINDER_PRO_REIHE < 2.5 ? -1 : 1) * innerWidth * .3;
@@ -1439,7 +1440,7 @@ function rahmen(now) {
     // 随入场淡出。形状只吃 rec.seed（kreisPts 的 wobble 不吃时间，不逐帧重掷），只有 alpha 在动；
     // 不问介质（同墙影「墙记的是人来过」的立场——是魇的氛围，不是介质渗漏）。
     // 扁椭圆（ry=.4rx 地面透视）只填不描、三片 wobble 圆叠出洇开边缘——参数全抄墙墨渍一族
-    if (kind.rec.art === 'alp' && kind.zustand === 'kommen') {
+    if (kind.rec.art === 'alp' && kind.zustand === 'kommt') {
       const e = t - kind.seit;
       const a = Math.min(1, e / .18) * Math.max(0, 1 - e / .7);   // .18s 洇开 → .7s 随入场收干
       if (a > 0) {
@@ -1484,7 +1485,7 @@ function resize() {
   canvas.style.width = innerWidth + 'px';
   canvas.style.height = innerHeight + 'px';
   for (const kind of kinder) {
-    if (kind.zustand === 'kommen') kind.ox0 = (kind.platz % KINDER_PRO_REIHE < 2.5 ? -1 : 1) * innerWidth * .3;   // 入场半途缩窗：起点按新窗宽重算，别从旧坐标凭空走入
+    if (kind.zustand === 'kommt') kind.ox0 = (kind.platz % KINDER_PRO_REIHE < 2.5 ? -1 : 1) * innerWidth * .3;   // 入场半途缩窗：起点按新窗宽重算，别从旧坐标凭空走入
     platzieren(kind);
   }
 }

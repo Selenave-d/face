@@ -244,6 +244,26 @@ andereEl?.addEventListener('click', () => {
   try { history.replaceState(null, '', '?' + u.toString()); } catch (e) { /* file:// 可能拒绝 */ }
 });
 
+// 分享：把这一群（种子+当前人数）拼进 URL 复制——收到的人打开就是同一群朋友（?seed/?count 深链早已支持，
+// 这里补上入口）。file:// 下 navigator.clipboard 常被拒，临时输入框兜底一套（avatar/clip 页同款）
+const teilenEl = document.getElementById('teilen');
+let teilenZurueck = 0;
+teilenEl?.addEventListener('click', async () => {
+  const basis = location.href.split(/[?#]/)[0];
+  const url = `${basis}?seed=${saat}&count=${Math.max(1, Math.round(sichtbarAus(wert)))}`;
+  let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = url; ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    ta.remove();
+  }
+  teilenEl.textContent = ok ? '已 复 制' : '复制失败';
+  clearTimeout(teilenZurueck);
+  teilenZurueck = setTimeout(() => { teilenEl.textContent = '分 享'; }, 1400);
+});
+
 // 点人群里的人逗他挥手：站满的人里挑椭圆命中最近的一个，一次挥手（2.2s）后自动回站立；
 // 精灵 key 含 akName，换动作自动触发该人重画（庆祝期间由 feierTick 接管，无需特判）
 canvas.addEventListener('click', (e) => {

@@ -830,8 +830,13 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 // 存图片：从整页记忆（blattMemo 永远是无缩放 1:1 成品）裁出导出 PNG（零依赖）；
+let gespeichertBei = -9;
 // 四周外扩一点，撕纸边完整入图——直接读主画布的话，换纸过场 0.3s 内点存图会得到缩放中的纸
 document.getElementById('speicher').addEventListener('click', () => {
+  // 连点节流（avatar 页同款）：双渲染双下载没有意义——半秒内的重复点击不重复存
+  const jetzt = performance.now() / 1000;
+  if (jetzt - gespeichertBei < .8) return;
+  gespeichertBei = jetzt;
   // 换一张后一帧的竞态：saat 已变、memo 还是旧报纸（~16ms 窗口）——先同步驱动一帧重采，导出与文件名同一张纸；
   // einmal=单发：照常自排 rAF 的话这次直调会叠出第二条循环，往后每帧画两遍永续（rAF 回调只收时间戳一个参，天然区分直调）
   if (!blattMemo || blattMemo.key.split('|')[2] !== String(saat)) rahmen(performance.now(), true);
@@ -868,4 +873,24 @@ document.getElementById('speicher').addEventListener('click', () => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }, 'image/png');
+});
+
+// 分享：把这张报的种子拼进 URL 复制——收到的人打开就是同一张报（?seed 深链早已支持，这里补上入口）。
+// file:// 下 navigator.clipboard 常被拒，临时输入框兜底一套（avatar 页同款）
+const teilenEl = document.getElementById('teilen');
+let teilenZurueck = 0;
+teilenEl.addEventListener('click', async () => {
+  const basis = location.href.split(/[?#]/)[0];
+  const url = `${basis}?seed=${saat}`;
+  let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = url; ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    ta.remove();
+  }
+  teilenEl.textContent = ok ? '已 复 制' : '复制失败';
+  clearTimeout(teilenZurueck);
+  teilenZurueck = setTimeout(() => { teilenEl.textContent = '分 享'; }, 1400);
 });

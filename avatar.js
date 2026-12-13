@@ -268,7 +268,11 @@ document.getElementById('neues').addEventListener('click', () => {
 let stempelBis = 0;
 let speicherTextZurueck = 0;
 
+let gespeichertBei = -9;   // 存图防抖：连点会双渲染双下载（文件夹里多一个 (1).png 副本）——半秒内的重复点击不重复存
 document.getElementById('speicher').addEventListener('click', () => {
+  const jetzt = performance.now() / 1000;
+  if (jetzt - gespeichertBei < .8) return;
+  gespeichertBei = jetzt;
   const url = avatarPNG();          // 永远现算：不吃可能过期的延迟快照
   window.__avatarPNG = url;
   const a = document.createElement('a');
@@ -282,6 +286,26 @@ document.getElementById('speicher').addEventListener('click', () => {
   btn.textContent = '已 存 下';
   clearTimeout(speicherTextZurueck);
   speicherTextZurueck = setTimeout(() => { btn.textContent = '存 头 像'; }, 1400);
+});
+
+// 分享：把当前这张脸的种子拼进 URL 复制——收到的人打开就是同一张脸（?seed 深链早已支持，这里补上入口）。
+// file:// 下 navigator.clipboard 常被拒，临时输入框兜底一套
+const teilenEl = document.getElementById('teilen');
+let teilenZurueck = 0;
+teilenEl.addEventListener('click', async () => {
+  const basis = location.href.split(/[?#]/)[0];
+  const url = `${basis}?seed=${saat}`;
+  let ok = false;
+  try { await navigator.clipboard.writeText(url); ok = true; } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = url; ta.style.cssText = 'position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+    ta.remove();
+  }
+  teilenEl.textContent = ok ? '已 复 制' : '复制失败';
+  clearTimeout(teilenZurueck);
+  teilenZurueck = setTimeout(() => { teilenEl.textContent = '分 享'; }, 1400);
 });
 
 // 逗它：按钮触发（表情/视线为开关，主按钮样式的「回神」清空），点画布随机来一个

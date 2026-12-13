@@ -730,7 +730,13 @@ function zeichneMuzzle(stift, rec, k, face = 'ruhig') {
   if (face === 'froh') {
     const mw = Math.min(.11 * k, mundHalb);
     stift.line(bogenPts(0, mundY - .02 * k, mw, mw * .727, Math.PI * .1, Math.PI * .9, 8), 1.5, { label: 89 });
-  } else if (face === 'weint' || face === 'boese') {
+  } else if (face === 'boese') {
+    // 怒=龇牙：小方齿+两道竖痕（非吻部 grit 同款语言）——与哭的下撇弧分开，吻部物种怒哭不再同一张嘴
+    const gw = Math.min(.085 * k, mundHalb * .92);
+    stift.line([[-gw, mundY - .025 * k], [gw, mundY - .025 * k], [gw, mundY + .035 * k], [-gw, mundY + .035 * k]], 1.2, { closed: true, label: 89 });
+    stift.line([[-gw * .33, mundY - .025 * k], [-gw * .33, mundY + .035 * k]], .9, { label: 84, alpha: .6 });
+    stift.line([[gw * .33, mundY - .025 * k], [gw * .33, mundY + .035 * k]], .9, { label: 85, alpha: .6 });
+  } else if (face === 'weint') {
     const mw = Math.min(.09 * k, mundHalb);
     stift.line(bogenPts(0, mundY + .05 * k, mw, mw * .667, Math.PI * 1.12, Math.PI * 1.88, 8), 1.4, { label: 89 });
   } else if (face === 'angst') {
