@@ -16,7 +16,7 @@ let saat = (() => {
   return Number.isFinite(s) && s > 0 ? s : (Math.random() * 1e9) | 0;
 })();
 
-let kopf = null, kopf2 = null;
+let kopf = null, kopf2 = null, kopf3 = null;
 function neuesKopf(seed) {
   saat = seed;
   const h = new Head(seed);
@@ -38,6 +38,7 @@ function zweitKopf(seed) {
 }
 kopf = neuesKopf(saat);
 kopf2 = zweitKopf(saat + 1013);
+kopf3 = zweitKopf(saat + 2027);   // 读者来信的写信人：第三张纯函数脸（别占用 makeDNA 的 'layout' 相位）
 
 /* ================= 文案池（一个 seed 一套说辞） ================= */
 
@@ -82,6 +83,17 @@ const DUO_NOTIZ = [
 ];
 const DUO_LOHN = ['悬赏：水果糖陆颗', '悬赏：橡皮一整块', '酬谢：贴纸肆张', '悬赏：瓜子两把'];
 const DUO_STEMPEL = ['已核实', '独家', '号外', '首发'];
+// 读者来信版（第四版式）专用文案：写信人第三脸报上见过要找的人——与寻人宇宙同一叙事
+const BRIEF_TITEL_FORM = [
+  (name) => `读者来信：关于${name}`,
+  (name) => `读者称见过${name}`,
+  (name, n3) => `${n3}来信了`,
+  (name) => `一封关于${name}的信`,
+];
+const BRIEF_MITTE = ['昨天午后他在街角站了很久', '他帮我捡起了吹跑的报纸', '他看我的眼神像老朋友', '他在斑马线前等了一只猫过马路'];
+const BRIEF_ENDE = ['后来他朝我挥了挥手。', '后来他小跑着走远了。', '后来他对着纸笑了笑。'];
+const BRIEF_SCHLUSS = ['下次他再出现，我一定留住他。', '烦请转告还在找他的人。', '我把那天的报纸留下了。'];
+const BRIEF_ANTWORT = ['已转告各位寻找者，悬赏照付。', '来信收悉，编辑热泪盈眶。', '已登报鸣谢，盼再来信。', '寻人启事见本期别处。'];
 // 寻物启事（人当物寻的玩笑版式）专用文案
 const VERLOREN_TITEL = [
   (name) => `${name}不见了`, (name) => `谁见过${name}`, (name) => `${name}走丢了`,
@@ -102,6 +114,8 @@ function texte(seed) {
   // 头版字段全部走独立 label 流且追加在末尾：不动上面 'text' 流的消费顺序，同种子寻人版文案一字不变
   let name2 = chinesischerName(strom(seed, 'name2'));
   if (name2 === name) name2 = chinesischerName(strom(seed, 'name2x'));   // 撞名换独立流重掷（~1/2200 种子）——「张伟找到了张伟」就算了
+  let name3 = chinesischerName(strom(seed, 'name3'));
+  if (name3 === name || name3 === name2) name3 = chinesischerName(strom(seed, 'name3x'));   // 写信人与被寻者/头版二人同款撞名守卫
   // 寻物版标题与章同词（「急寻X」配「急寻」章，~1/12 寻物种子）时章换独立流重掷——name2 撞名同款手法；
   // 重掷池滤掉已撞词（4 词池裸重掷有 1/4 撞回，滤后恒剩 3 词不空池——每标题至多含一个章词）。startsWith 收窄误伤面
   const vTitel = strom(seed, 'vTitel').pick(VERLOREN_TITEL)(name);
@@ -134,6 +148,19 @@ function texte(seed) {
     duoStempel: strom(seed, 'duoStempel').pick(DUO_STEMPEL),
     // 寻物版字段：同样全部独立 label 流；特征三条用部分洗牌（Fisher-Yates 前三步）保证不重
     verlorenTitel: vTitel,
+    name3,
+    briefTitel: strom(seed, 'briefTitel').pick(BRIEF_TITEL_FORM)(name, name3),
+    briefZeilen: (() => {
+      const rb = strom(seed, 'brief');
+      return [
+        '编辑先生：',
+        `${rb.pick(BRIEF_MITTE)}，${rb.pick(BRIEF_ENDE)}`,
+        `我猜他就是你们要找的${name}。`,
+        rb.pick(BRIEF_SCHLUSS),
+        '祝报纸越办越好。',
+      ];
+    })(),
+    briefAntwort: strom(seed, 'briefAntwort').pick(BRIEF_ANTWORT),
     merkmale: (() => {
       const r = strom(seed, 'merkmale');
       // 「常戴一顶帽子」只有胸像真戴帽才入池——特征要与肖像对得上（此前约 1/4 寻物版写着帽子配光头）
@@ -293,8 +320,11 @@ function zeichneBlatt(t) {
   // 版式由种子三路分派：寻人启事（单肖像）/ 头版（双肖像）/ 寻物启事（虚线框+特征），
   // 权重 4:3:3——寻人是招牌版式保多数；同种子永远是同一版
   const lz = strom(saat, 'ausgabe').n();   // 'ausgabe'：与 makeDNA 的 'layout' 流解耦，版式不挑脸的基因带
+  // 权重 4:3:1:2。加第四版式不可能不动任何旧种子（四区间必吞旧区间一段）——取最小破约切分：
+  // 只借走 [.7,.8) 的寻物种子当来信版（部署一日、分享链接昨日才上，受影响存量≈0），寻人/头版切点 .4/.7 原样
   if (lz < .4) zeichneSucht(t, s, tx, P, Q, W, H, p);
   else if (lz < .7) zeichneFront(t, s, tx, P, Q, W, H, p);
+  else if (lz < .8) zeichneBrief(t, s, tx, P, Q, W, H, p);
   else zeichneVerloren(t, s, tx, P, Q, W, H, p);
 }
 
@@ -611,6 +641,92 @@ function zeichneVerloren(t, s, tx, P, Q, W, H, p) {
   portraitOrt = [{ x: boxX, y: boxY, w: boxW, h: boxH, kopf }];
 }
 
+/* —— 版式四 · 读者来信：写信读者的小像（第三张脸 saat+2027）+ 楷体信文 + 编者按 ——
+ * 与寻人版同宇宙：读者报上见过要找的人。楷体对铅字报是「手写信对印刷厂」的材质对比；
+ * 单帧版式无对框，paarBlick 天然不触发（portraitOrt 只记一帧，q 查不到） */
+function zeichneBrief(t, s, tx, P, Q, W, H, p) {
+  // 通栏标题（寻人同款系统）
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#2e2839';
+  ctx.font = `bold ${Math.round(W * .062)}px "Courier New", ui-monospace, monospace`;
+  titelDruck(tx.briefTitel, P + W / 2, Q + p + W * .21);
+  ctx.restore();
+
+  // 写信人小像：左上小框，只呼吸眨眼的安静读者（死指针同头版第二人）
+  const boxW = W * .27, boxH = W * .32;
+  const boxX = P + p, boxY = Q + p + W * .27;
+  s.zug([
+    { x: boxX, y: boxY }, { x: boxX + boxW, y: boxY },
+    { x: boxX + boxW, y: boxY + boxH }, { x: boxX, y: boxY + boxH },
+  ], { spur: 'briefportrait', geschlossen: true, w: 1.2, deckung: .8 });
+  const bedarf = raumBedarf(kopf3);
+  kopf3.mass = Math.min(boxW / (2 * bedarf.seite * 1.12), boxH / (bedarf.oben + 2.15));
+  kopf3.cx = boxX + boxW / 2;
+  kopf3.cy = boxY + bedarf.oben * kopf3.mass + boxH * .07;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(boxX, boxY, boxW, boxH);
+  ctx.clip();
+  drawHead(ctx, kopf3, t);
+  ctx.restore();
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${Math.round(W * .026)}px "Kaiti", "STKaiti", "楷体", serif`;
+  ctx.fillStyle = '#7a7268';
+  ctx.fillText(`图：${tx.name3}（读者本人）`, boxX + boxW / 2, boxY + boxH + W * .028);
+  ctx.restore();
+
+  // 信文：楷体逐字换行（中文无空格），小像右侧起、齐纸右缘；每行挂 druckZeile 压感
+  const briefX = boxX + boxW + W * .04, briefRechts = P + W - p;
+  const zeileH = W * .052;
+  let y = boxY + W * .01;
+  let zi = 0;   // 行号做压感标签：同位置的行永远同一份抖（y 值会随换行浮动，行号稳定）
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${Math.round(W * .031)}px "Kaiti", "STKaiti", "楷体", serif`;
+  ctx.fillStyle = '#2e2839';
+  for (const absatz of tx.briefZeilen) {
+    let rest = absatz;
+    let einzug = true;   // 每段首行缩进两格
+    while (rest.length) {
+      const raum = briefRechts - briefX - (einzug ? W * .02 : 0);
+      let n2 = rest.length;
+      while (n2 > 1 && ctx.measureText(rest.slice(0, n2)).width > raum) n2--;
+      const dZ = druckZeile('briefz', zi++);
+      ctx.globalAlpha = dZ.a;
+      ctx.fillText(rest.slice(0, n2), briefX + (einzug ? W * .02 : 0), y + dZ.dy);
+      rest = rest.slice(n2);
+      einzug = false;
+      y += zeileH;
+    }
+    y += zeileH * .25;
+  }
+  // 落款右对齐 + 编者按（信手写、按铅字——两种字距在同一块版面上对话）
+  ctx.textAlign = 'right';
+  ctx.font = `${Math.round(W * .031)}px "Kaiti", "STKaiti", "楷体", serif`;
+  const dV = druckZeile('briefz', zi++);
+  ctx.globalAlpha = dV.a;
+  ctx.fillText(`${tx.name3} 敬上`, briefRechts, y + dV.dy);
+  y += zeileH * 1.1;
+  ctx.textAlign = 'left';
+  ctx.font = `${Math.round(W * .026)}px "Courier New", monospace`;
+  ctx.fillStyle = '#7a7268';
+  const dA = druckZeile('briefant', 0);
+  ctx.globalAlpha = dA.a;
+  ctx.fillText(`编者按：${tx.briefAntwort}`, briefX, y + dA.dy);
+  ctx.restore();
+  const unten = Math.max(y + W * .05, boxY + boxH + W * .08);
+
+  spalten(s, tx, P, Q, W, H, p, unten);
+  falte(s, P, W, Q + H * .44);
+  stempelOrt = { ax: P + W - p - W * .077, ay: Q + p + W * .225, text: tx.stempel };   // 同 sucht：章走 overlay 不入底片
+  portraitOrt = [{ x: boxX, y: boxY, w: boxW, h: boxH, kopf: kopf3 }];
+}
+
 /* ================= 主循环与按钮 ================= */
 
 let vorige = 0;
@@ -658,6 +774,7 @@ function rahmen(now, einmal) {
   if (blick) { BLICK_ZEIGER.x = blick.x; BLICK_ZEIGER.y = blick.y; }
   kopf.update(dt, t, blick && blick.wer === kopf ? BLICK_ZEIGER : pointer);
   kopf2.update(dt, t, blick && blick.wer === kopf2 ? BLICK_ZEIGER : TOTER_ZEIGER);
+  kopf3.update(dt, t, TOTER_ZEIGER);   // 写信人：安静读者，不追鼠标也没人借看（单帧版式 paarBlick 不触发）
   papierSchnell();   // 底纹离屏拓印（photo/crowd 同款）：三遍全屏 fill 换一张 drawImage
   // 整页按笔沸腾节律记忆：内容只在 tick8 或胸像微动画处变，miss 才全画、其余帧整张贴回；
   // 眨眼/嘟囔窗口（.14s / 1.2-3s）内换帧翻倍到 16fps——纯 8fps 会把眨眼采成「瞪一眼」；
@@ -665,8 +782,9 @@ function rahmen(now, einmal) {
   const g = blattGeometrie();
   const geo = `${Math.round(g.x)}|${Math.round(g.y)}|${Math.round(g.w)}|${Math.round(g.h)}|${dpr}`;
   const schnell = (kopf.blinzeltBis > t || kopf.plappertBis > t
-    || kopf2.blinzeltBis > t || kopf2.plappertBis > t) ? 2 : 1;
-  const key = `${Math.floor(t * 8 * schnell)}|${schnell}|${saat}|${geo}|${gesichtSchluessel(kopf)}|${gesichtSchluessel(kopf2)}`;
+    || kopf2.blinzeltBis > t || kopf2.plappertBis > t
+    || kopf3.blinzeltBis > t || kopf3.plappertBis > t) ? 2 : 1;   // 写信人的眨眼同样要 16fps 采样，否则被 8fps 采成瞪眼
+  const key = `${Math.floor(t * 8 * schnell)}|${schnell}|${saat}|${geo}|${gesichtSchluessel(kopf)}|${gesichtSchluessel(kopf2)}|${gesichtSchluessel(kopf3)}`;
   const wE = Math.min(1, Math.max(0, (t - wechselZeit) / .3));
   if (!blattMemo || blattMemo.key !== key) {
     zeichneBlatt(t);   // 恒 1 倍画在主画布（不带换纸缩放）；stempel 只记账不画——底片干净
@@ -788,6 +906,8 @@ document.getElementById('neues').addEventListener('click', () => {
   }
   kopf = neuesKopf((Math.random() * 1e9) | 0);
   kopf2 = zweitKopf(saat + 1013);   // 头版第二张脸跟着换，别让脸和文案对不上
+  kopf3 = zweitKopf(saat + 2027);   // 写信人也跟着换：信里说的是这张新报要找的人
+  gespeichertBei = -9;   // 防抖跟着换报重置：否则「存→0.3s 换一张→0.5s 存新报」被旧时间戳静默吞（用户以为存了）
   wechselZeit = performance.now() / 1000;   // 新纸落定的起点（与 rAF 时间戳同源）
   datumsStempel.length = 0;   // 戳是对这张报的
   paarBlick = null;   // 互看也是对这张报的：旧 Head 引用滞窗 1.4s 还会让 BLICK_ZEIGER.active 说谎
@@ -802,7 +922,7 @@ canvas.addEventListener('pointerdown', (e) => {
   // 纸内肖像：表情连拍（框矩形精确命中——版式函数记账的坐标；命中即换，不吃纸外墨戳那套判定）
   if (portraitOrt) {
     for (const p of portraitOrt) {
-      if (p.kopf !== kopf && p.kopf !== kopf2) continue;   // 换报后首个 miss 帧前的旧记账：旧头已弃，别静默换给看不见的脸
+      if (p.kopf !== kopf && p.kopf !== kopf2 && p.kopf !== kopf3) continue;   // 换报后首个 miss 帧前的旧记账：旧头已弃，别静默换给看不见的脸
       if (x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) {
         gesichtWeiter(p.kopf);
         // 对框互看：版上若还有另一帧（仅头版双肖像），那张脸看向点按处 1.4s——换了表情有人看热闹

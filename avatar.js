@@ -260,6 +260,7 @@ document.getElementById('neues').addEventListener('click', () => {
   kopf = neuesKopf((Math.random() * 1e9) | 0);
   gesichtForm = null; blickZiel = null;   // 新人不继承旧表情
   einmal.sprichBis = 0; einmal.blinzPlan = null;   // 也不继承旧演出
+  gespeichertBei = -9;   // 防抖跟着换人重置：否则「存→0.3s 换一个→0.5s 存新人」被旧时间戳静默吞（用户以为存了）
   try { history.replaceState(null, '', '?seed=' + saat); } catch (e) { /* file:// 可能拒绝 */ }
   setTimeout(frisch, 100);
 });
@@ -268,7 +269,7 @@ document.getElementById('neues').addEventListener('click', () => {
 let stempelBis = 0;
 let speicherTextZurueck = 0;
 
-let gespeichertBei = -9;   // 存图防抖：连点会双渲染双下载（文件夹里多一个 (1).png 副本）——半秒内的重复点击不重复存
+let gespeichertBei = -9;   // 存图防抖：连点会双渲染双下载（文件夹里多一个 (1).png 副本）——0.8s 内的重复点击不重复存；换人即重置（见 neues）
 document.getElementById('speicher').addEventListener('click', () => {
   const jetzt = performance.now() / 1000;
   if (jetzt - gespeichertBei < .8) return;
