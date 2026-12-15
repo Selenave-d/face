@@ -3213,6 +3213,11 @@ let vergroessert = -1;   // 一墙脸模式：点一颗头放大居中（-1 = �
 let wahl = -1;           // 墙态键盘选中索引（-1 无）——复用 hover 3% 缓放反馈，Enter 进入放大（与点击同款）
 let wahlT = 0;            // 上次墙态方向键生效时刻（repeat 节流：τ≈100ms 的 hoverA 缓放追得上）
 let wandCols = 2;        // layout 时回填的墙列数，供上下键换行
+let blickPaar = null;    // 墙上对视事件 { a, b, start, bAb, bis }：A 先看 B，bAb 起 B 回看，bis 后各回各的指针
+let blickNaechst = 3;    // 下次对视的时刻（首屏 3s 让墙先站稳）
+let blickStrom = null;   // 对视节奏流：换版重建（reshuffle 置空懒建），同版种子确定
+let pruefung = null;     // 认脸考试进行中的题 { ist, frage, serie }；null = 不在考试（墙名与标题原样）
+let frageNr = 0;         // 第几题：出题流按题号错开，换版归零——同版同序同题，可复现
 let baseSeed = Math.floor(Math.random() * 1e9) + 1;   // 首访随机（恒 1000 时所有访客永远同一开屏角色）；+1 避开出 0
 // ?seed=N 指定初始人 / 初始墙（分享与复现）；无参数时把随机种子立即写回 URL——
 // 刷新角色不变、链接可分享（只随机不回写会变成每次刷新换人，与「换一个」按钮的种子语义打架）
@@ -3402,6 +3407,7 @@ function layout() {
     const count = cols * rows;
     while (heads.length < count) heads.push(new Head(baseSeed + heads.length));
     heads.length = count;
+    if (pruefung && !heads[pruefung.ist]) pruefungFrage();   // 缩窗截断把答案截没了：重出题（连对保留）
     wandCols = cols;   // 键盘上下键换行用（行主序网格与视觉一致）
     if (wahl >= heads.length) wahl = heads.length - 1;   // 窗口缩档：选中索引跟随截断
     // 放大态下窗口缩档把截断线压到放大索引之下时，放大目标已不存在——退回整墙
@@ -3451,9 +3457,12 @@ function reshuffle() {
   baseSeed = Math.floor(Math.random() * 1e9);
   vergroessert = -1;   // 换版回整墙（放大索引指向的头已不存在）
   wahl = -1;   // 头全换，键盘选中作废
+  blickPaar = null; blickStrom = null; blickNaechst = 3;   // 对视是对这版墙的：事件与节奏流一并作废重排
+  frageNr = 0;   // 考试题序跟着换版归零（名字全变了，旧题作废）
   if (!WAND) wechselT = performance.now() / 1000;   // 单人页：新人落纸弹一下；整墙换版保持安静
   heads = [];
   layout();
+  if (pruefung) pruefungFrage();   // 考试中换版：换题不换模式
   try { history.replaceState(null, '', '?seed=' + baseSeed); } catch (e) { /* file:// 等环境可能拒绝改 query */ }
 }
 
@@ -3473,6 +3482,11 @@ let kitzelBis = -9;                // 痒的冷却下限时刻：触发后 6-10s
 if (!FOTO && !CROWD && !CLIP && !AVATAR) {
   addEventListener('resize', layout);
   document.getElementById('neues')?.addEventListener('click', reshuffle);
+  // 认脸考试的开关（heads 页专属按钮）：开局即出题，再点收卷还名
+  document.getElementById('erkenne')?.addEventListener('click', () => {
+    if (pruefung) pruefungAus();
+    else { frageNr = 0; pruefung = { ist: -1, frage: '', serie: 0 }; pruefungFrage(); }
+  });
   // 一墙脸：点一颗头放大居中；放大后点脸循环换表情、点空白处回整墙
   // 单人页：点小人循环换表情（日常→笑→怒→难过→困）——落地页第一次本能动作就有回应
   if (!WAND) canvas.addEventListener('click', (e) => {
@@ -3483,6 +3497,16 @@ if (!FOTO && !CROWD && !CLIP && !AVATAR) {
     head.gesicht = GESICHT_FOLGE[next] ? GESICHT_FORMEN[GESICHT_FOLGE[next]] : null;
   });
   if (WAND) canvas.addEventListener('click', (e) => {
+    if (pruefung) {   // 考试中：点脸作答（最近命中与放大同款判定），点空不作答也不放大
+      let best = -1, bestD = 1e9;
+      heads.forEach((h, i) => {
+        if (!trifftGezeichnet(h, e.clientX, e.clientY)) return;
+        const d = Math.hypot(e.clientX - h.cx, e.clientY - h.cy) / h.mass;
+        if (d < bestD) { bestD = d; best = i; }
+      });
+      if (best >= 0) pruefungAntwort(best, performance.now() / 1000);
+      return;
+    }
     if (vergroessert >= 0) {
       const head = heads[vergroessert];
       if (head && trifftGezeichnet(head, e.clientX, e.clientY)) {
@@ -3588,6 +3612,7 @@ if (WAND) addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowDown') wahl = Math.min(n - 1, wahl < 0 ? 0 : wahl + wandCols);
   else if (e.key === 'ArrowUp') wahl = Math.max(0, wahl - wandCols);
   else if (e.key === 'Enter' && wahl >= 0) {
+    if (pruefung) { pruefungAntwort(wahl, performance.now() / 1000); return; }   // 考试中 Enter 作答，不进放大
     vergroessert = wahl;
     heads[wahl].gesicht = null;
     layout();
@@ -3704,6 +3729,66 @@ const fussWeite = (h) => h.dna.kopf.ry + .16 + h.dna.koerper.ratio * h.dna.kopf.
 
 let prev = performance.now();
 let wechselT = -9;   // 上次「换一个」的时刻：新人 0.25s 从 85% 弹到落定，与合影卡片/架子陈设同族曲线
+/* 墙上对视：偶尔相邻两颗脸对望一眼——A 先看 B，半拍后 B 回看，对上 1~2 秒各回各的指针
+ * （clip 对框互看的墙版：伪指针沿「看的人→对方」放到 6.3·mass 远——视线转得足，
+ * 又进不了 update 的 3.4·mass 醒觉圈，不放大眼）。悬停/键盘选中让位（那颗脸的视线归用户）；
+ * resize 截断或换版后 heads 重建，索引按帧验存在即弃，不碰 layout。 */
+const WAND_BLICK = { x: 0, y: 0, active: true };
+function wandBlick(t, hoverIdx) {
+  if (!blickPaar && t >= blickNaechst && heads.length >= 2) {
+    if (!blickStrom) blickStrom = strom(baseSeed + 777, 'blick');
+    const r = blickStrom;
+    const nachbarn = [];
+    for (let i = 0; i < heads.length; i++) {
+      if (i % wandCols < wandCols - 1 && i + 1 < heads.length) nachbarn.push([i, i + 1]);
+      if (i + wandCols < heads.length) nachbarn.push([i, i + wandCols]);
+    }
+    if (nachbarn.length) {
+      const [a, b] = nachbarn[(r.n() * nachbarn.length) | 0];
+      blickPaar = { a, b, start: t, bAb: t + .4 + r.n() * .35, bis: t + 1.7 + r.n() * 1.1 };
+    }
+    blickNaechst = t + 5 + r.n() * 6;
+  }
+  if (!blickPaar) return null;
+  const { a, b } = blickPaar;
+  if (!heads[a] || !heads[b] || t > blickPaar.bis || hoverIdx === a || hoverIdx === b) {
+    blickPaar = null;   // 到点散场 / 用户接管；heads 重建后旧索引弃
+    return null;
+  }
+  return blickPaar;
+}
+
+/* 认脸考试：题面随机挑一颗墙上的脸藏进整墙无名里点名——点对了那颗脸挥手致意、连对+1 换下一题；
+ * 点错了连对清零、题面请你再看一眼。剪报宇宙的反向玩法：报上按名字寻人，这里按名字认人。
+ * 题面借 #titel 报头位（原句 innerHTML 存着，退出原样归还）；键盘 Enter 对 wahl 作答与点击同源。 */
+const titelEl = document.getElementById('titel');
+let titelOriginal = null;
+function pruefungFrage() {
+  if (!heads.length) return;
+  const r = strom(baseSeed + 991, 'erkenne' + frageNr++);
+  pruefung = { ist: (r.n() * heads.length) | 0, frage: '', serie: pruefung ? pruefung.serie : 0 };
+  pruefung.frage = heads[pruefung.ist].dna.name;
+  if (titelOriginal === null) titelOriginal = titelEl.innerHTML;
+  titelEl.textContent = `谁是 ${pruefung.frage}？`;
+}
+function pruefungAntwort(ix, t) {
+  if (ix === pruefung.ist) {
+    pruefung.serie++;
+    heads[ix].setAktion('wave', t, AKTIONEN.wave.periode);   // 被认出的脸挥手致意，akBis 到点自动回 stand
+    heads[ix].akAuto = Math.max(heads[ix].akAuto, t + 15);   // 别被随机动作钟顶掉挥手
+    const token = pruefung;
+    titelEl.textContent = `认对了！连对 ${pruefung.serie}`;
+    setTimeout(() => { if (pruefung === token) pruefungFrage(); }, 1400);   // token 防换版/退出后的过期出题
+  } else {
+    pruefung.serie = 0;
+    titelEl.textContent = `不是${pruefung.frage}，再看看？`;
+  }
+}
+function pruefungAus() {
+  pruefung = null;
+  if (titelOriginal !== null) { titelEl.innerHTML = titelOriginal; titelOriginal = null; }
+}
+
 function frame(now) {
   const dt = Math.min((now - prev) / 1000, .05);
   prev = now;
@@ -3729,6 +3814,7 @@ function frame(now) {
     hoverIdx = wahl;   // 键盘选中复用悬停缓放反馈（纯键盘时 pointer.active 为 false）
   }
   canvas.style.cursor = hoverIdx >= 0 ? 'pointer' : 'crosshair';
+  const blick = WAND && vergroessert < 0 ? wandBlick(t, hoverIdx) : null;   // 墙上对视（放大态不演）
   // 蹭痒检测（单人页专属）：hoverIdx>=0 即「指针在命中椭圆里」（上面悬停判定白送的通道）；
   // >2px/帧=真在动而非停留，<mass*.6 排除切窗口瞬移的假路径
   if (!WAND && heads[0]) {
@@ -3747,7 +3833,15 @@ function frame(now) {
     kitzelPx = pointer.x; kitzelPy = pointer.y;
   }
   zuZeichnen.forEach((head, i) => {
-    head.update(dt, t, pointer);
+    let zeiger = pointer;
+    if (blick && (i === blick.a || (i === blick.b && t >= blick.bAb))) {
+      const other = heads[i === blick.a ? blick.b : blick.a];
+      const dx = other.cx - head.cx, dy = other.cy - head.cy, d = Math.hypot(dx, dy) || 1;
+      WAND_BLICK.x = head.cx + dx / d * 6.3 * head.mass;
+      WAND_BLICK.y = head.cy + dy / d * 6.3 * head.mass;
+      zeiger = WAND_BLICK;   // 看邻居：方向对、距离 6.3·mass 不醒觉（clip 互看同款手法）
+    }
+    head.update(dt, t, zeiger);
     head.hoverA = (head.hoverA ?? 0) + ((i === hoverIdx ? 1 : 0) - (head.hoverA ?? 0)) * Math.min(1, dt * 10);
     const wE = Math.min(1, Math.max(0, (t - wechselT) / .25));
     const wk = .85 + .15 * wE + .12 * Math.sin(wE * Math.PI);   // 换人落定：85% 起步、约 5% 过冲，transform 不碰 mass
@@ -3767,7 +3861,7 @@ function frame(now) {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = '#8b8894';
-        ctx.fillText(head.dna.name, head.cx, head.nameY ?? (head.cy + head.mass * 1.62));
+        if (!pruefung) ctx.fillText(head.dna.name, head.cx, head.nameY ?? (head.cy + head.mass * 1.62));   // 考试中藏名——答案不许同屏
         ctx.restore();
       } else {
         drawHead(ctx, head, t);
@@ -3787,8 +3881,10 @@ function frame(now) {
   if (WAND && window.__wand) {
     window.__wand.vergroessert = vergroessert;
     window.__wand.gesichtKey = vergroessert >= 0 && heads[vergroessert]
-      ? (GESICHT_FOLGE.find((g) => g && heads[vergroessert].gesicht === GESICHT_FORMEN[g]) ?? '')
+      ? (GESICHT_FOLGE.find((g) => g && GESICHT_FORMEN[g] === heads[vergroessert].gesicht) ?? '')
       : '';
+    window.__wand.blick = blick ? { a: blick.a, b: blick.b, bAb: blick.bAb, bis: blick.bis } : null;   // 验证钩子
+    window.__wand.pruefung = pruefung ? { ist: pruefung.ist, frage: pruefung.frage, serie: pruefung.serie } : null;
   }
   requestAnimationFrame(frame);
 }
