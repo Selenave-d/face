@@ -351,6 +351,7 @@ function uiSync() {
 
 let feier = false;
 let sprungBei = 0, raketenBei = 0;
+let feierRunde = 0;   // 庆祝拍计数：角色分配 (i+runde)%6 每拍轮换——修「同一人每拍永远同一动作」
 const raketen = [];
 let raketeSaat = 0;
 const SPRUNG_PERIODE = 1.7;   // 起跳动作整周期（含落地回弹），重启要等它走完
@@ -401,7 +402,7 @@ function feierTick(t) {
     leute.forEach((h, i) => {
       if (h.tier) return;   // 毛朋友不庆祝——人跳它们看着，正是动物在人群里的样子
       if (h.akBis > t + .05) return;   // 上一拍的动作还没演完：让它演完，下一拍归队
-      const art = i % 6;
+      const art = (i + feierRunde) % 6;   // 拍计数器轮换角色——同一人不再每拍永远同一动作
       const name = art === 1 ? 'wave' : art === 4 ? 'dance' : 'jump';
       // 起跳错相：每人加 taktVersatz*.5（站姿呼吸已在用的每人错相旋钮∈[0,1)）——500 人同步浪变错落起跳；
       // 未来起点引擎隐性支持（延迟窗内 motionPose f=0 定格站姿，呼吸幅度 .012 不可见）；
@@ -409,6 +410,7 @@ function feierTick(t) {
       h.setAktion(name, t + h.dna.taktVersatz * .5, AKTIONEN[name].periode);   // 各按自然周期收尾，重开时不从半空拽回
     });
     sprungBei = t + FEIER_TAKT;
+    feierRunde++;   // 每拍轮转一次：6 拍里人人轮到挥手与跳舞
   }
   // 每零点几秒补一批烟花
   if (t >= raketenBei) {

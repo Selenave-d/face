@@ -94,6 +94,14 @@ const BRIEF_MITTE = ['昨天午后他在街角站了很久', '他帮我捡起了
 const BRIEF_ENDE = ['后来他朝我挥了挥手。', '后来他小跑着走远了。', '后来他对着纸笑了笑。'];
 const BRIEF_SCHLUSS = ['下次他再出现，我一定留住他。', '烦请转告还在找他的人。', '我把那天的报纸留下了。'];
 const BRIEF_ANTWORT = ['已转告各位寻找者，悬赏照付。', '来信收悉，编辑热泪盈眶。', '已登报鸣谢，盼再来信。', '寻人启事见本期别处。'];
+// 报角天气：日期栏右端一枚手绘小天气图——老报纸「今日天气」的角儿（图文同池成对掷出）
+const WETTER_FORMEN = [
+  { text: '今日晴', art: 'sonne' },
+  { text: '今日多云', art: 'wolke' },
+  { text: '今日小雨', art: 'regen' },
+  { text: '今日小雪', art: 'schnee' },
+  { text: '今日有风', art: 'wind' },
+];
 // 寻物启事（人当物寻的玩笑版式）专用文案
 const VERLOREN_TITEL = [
   (name) => `${name}不见了`, (name) => `谁见过${name}`, (name) => `${name}走丢了`,
@@ -161,6 +169,7 @@ function texte(seed) {
       ];
     })(),
     briefAntwort: strom(seed, 'briefAntwort').pick(BRIEF_ANTWORT),
+    wetterForm: strom(seed, 'wetter').pick(WETTER_FORMEN),
     merkmale: (() => {
       const r = strom(seed, 'merkmale');
       // 「常戴一顶帽子」只有胸像真戴帽才入池——特征要与肖像对得上（此前约 1/4 寻物版写着帽子配光头）
@@ -316,6 +325,7 @@ function zeichneBlatt(t) {
   // 报头下的双细线
   s.zug([{ x: P + p, y: Q + p + W * .14 }, { x: P + W - p, y: Q + p + W * .14 }], { spur: 'linie-a', w: 1.3, deckung: .8, eckig: true });
   s.zug([{ x: P + p, y: Q + p + W * .155 }, { x: P + W - p, y: Q + p + W * .155 }], { spur: 'linie-b', w: .8, deckung: .5, eckig: true });
+  wetterZeichnen(s, tx, P, Q, W, p);   // 报角天气：四版式共有的老角儿
 
   // 版式由种子三路分派：寻人启事（单肖像）/ 头版（双肖像）/ 寻物启事（虚线框+特征），
   // 权重 4:3:3——寻人是招牌版式保多数；同种子永远是同一版
@@ -411,6 +421,60 @@ function falte(s, P, W, fy) {
     { spur: 'falte', w: 1.1, deckung: .14, eckig: true });
   s.zug([{ x: P + 4, y: fy + 2.5 }, { x: P + W - 4, y: fy + 3.5 }],
     { spur: 'falteLicht', w: .8, deckung: .09, eckig: true, farbe: '#fffdf6' });
+}
+
+/* 报角天气：版心右上角「今日XX」+ 左侧一枚手绘小图（晴/云/雨/雪/风）——老报纸放天气/零售价的老角儿。
+ * 落点 y=版心顶（报头大字 x 恒居中 ≤.77W，与右角块 x≥.78W 恒不相交；与日期行垂直隔约 .04W）；
+ * 纸缘毛口带（±.022W）与日期行右端（最坏 .817W 挤）都不落。图文一体入底片，8fps 沸腾自动跟跳 */
+function wetterZeichnen(s, tx, P, Q, W, p) {
+  const wy = Q + p + W * .012, wx0 = P + W - p;
+  ctx.save();
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${Math.round(W * .022)}px "Courier New", monospace`;
+  ctx.fillStyle = '#7a7268';
+  try { ctx.letterSpacing = '0.5px'; } catch (e) { /* 旧浏览器忽略 */ }
+  const dW = druckZeile('wetter', 0);
+  ctx.globalAlpha = dW.a;
+  ctx.fillText(tx.wetterForm.text, wx0, wy + dW.dy);
+  const tw = ctx.measureText(tx.wetterForm.text).width;
+  ctx.restore();
+  const gx = wx0 - tw - W * .028, gy = wy + dW.dy, r = W * .013;
+  const art = tx.wetterForm.art;
+  const lin = (spur) => ({ spur, w: 1, deckung: .62 });
+  if (art === 'sonne') {
+    const kreis = [];
+    for (let i = 0; i <= 10; i++) {
+      const a = i / 10 * Math.PI * 2 + .2;
+      kreis.push({ x: gx + Math.cos(a) * r * .6, y: gy + Math.sin(a) * r * .6 });
+    }
+    s.zug(kreis, { ...lin('wetter-s'), geschlossen: true });
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      s.zug([{ x: gx + Math.cos(a) * r * .82, y: gy + Math.sin(a) * r * .82 },
+        { x: gx + Math.cos(a) * r * 1.12, y: gy + Math.sin(a) * r * 1.12 }], lin('wetter-s' + i));
+    }
+  } else if (art === 'wolke' || art === 'regen' || art === 'schnee') {
+    // 云：底缘横线 + 一道两坨的鼓包弧
+    s.zug([{ x: gx - r, y: gy + r * .38 }, { x: gx - r * .3, y: gy + r * .42 }, { x: gx + r * .45, y: gy + r * .4 }, { x: gx + r * .95, y: gy + r * .36 }], { ...lin('wetter-cl'), eckig: true });
+    const buckel = [];
+    for (let i = 0; i <= 8; i++) {
+      const u = i / 8;
+      buckel.push({ x: gx - r + u * 1.95 * r, y: gy + r * .4 - Math.sin(u * Math.PI) * r * .8 - (u > .45 && u < .75 ? r * .15 : 0) });
+    }
+    s.zug(buckel, lin('wetter-cb'));
+    if (art === 'regen') {
+      for (let i = 0; i < 3; i++) s.zug([{ x: gx - r * .5 + i * r * .55, y: gy + r * .55 }, { x: gx - r * .7 + i * r * .55, y: gy + r * .95 }], lin('wetter-r' + i));
+    } else if (art === 'schnee') {
+      for (let i = 0; i < 3; i++) s.punkt({ x: gx - r * .45 + i * r * .55, y: gy + r * .75 }, W * .004, '#7a7268', { deckung: .6, spur: 'wetter-sn' + i });
+    }
+  } else {
+    // 风：三道右行的波线
+    for (let i = 0; i < 3; i++) {
+      const wyy = gy - r * .5 + i * r * .55;
+      s.zug([{ x: gx - r, y: wyy }, { x: gx - r * .3, y: wyy - r * .18 }, { x: gx + r * .4, y: wyy + r * .1 }, { x: gx + r, y: wyy - r * .08 }], lin('wetter-w' + i));
+    }
+  }
 }
 
 // 虚线框 gestrichelt 已收编进 app.js（photo 征集令同用；farbe 参为新增，本页失物框照旧走笔墨色）

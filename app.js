@@ -3457,7 +3457,8 @@ function reshuffle() {
   baseSeed = Math.floor(Math.random() * 1e9);
   vergroessert = -1;   // 换版回整墙（放大索引指向的头已不存在）
   wahl = -1;   // 头全换，键盘选中作废
-  blickPaar = null; blickStrom = null; blickNaechst = 3;   // 对视是对这版墙的：事件与节奏流一并作废重排
+  blickPaar = null; blickStrom = null;
+  blickNaechst = performance.now() / 1000 + 3;   // 相对时刻：t=now/1000，写死 3 会在会话过 3s 后换版下一帧即重开，安静期落空
   frageNr = 0;   // 考试题序跟着换版归零（名字全变了，旧题作废）
   if (!WAND) wechselT = performance.now() / 1000;   // 单人页：新人落纸弹一下；整墙换版保持安静
   heads = [];
@@ -3485,7 +3486,17 @@ if (!FOTO && !CROWD && !CLIP && !AVATAR) {
   // 认脸考试的开关（heads 页专属按钮）：开局即出题，再点收卷还名
   document.getElementById('erkenne')?.addEventListener('click', () => {
     if (pruefung) pruefungAus();
-    else { frageNr = 0; pruefung = { ist: -1, frage: '', serie: 0 }; pruefungFrage(); }
+    else {
+      // 先放大再开考试：放大脸会带着名字（drawHead 的名字块没有考试藏名门）——答案白给；开局先退回整墙
+      if (vergroessert >= 0) {
+        if (heads[vergroessert]) heads[vergroessert].gesicht = null;
+        vergroessert = -1;
+        layout();
+      }
+      frageNr = 0;
+      pruefung = { ist: -1, frage: '', serie: 0 };
+      pruefungFrage();
+    }
   });
   // 一墙脸：点一颗头放大居中；放大后点脸循环换表情、点空白处回整墙
   // 单人页：点小人循环换表情（日常→笑→怒→难过→困）——落地页第一次本能动作就有回应
@@ -3773,6 +3784,8 @@ function pruefungFrage() {
 }
 function pruefungAntwort(ix, t) {
   if (ix === pruefung.ist) {
+    if (pruefung.beantworte) return;   // 已答待换题的 1.4s 窗：连点答案脸不刷连对、不重排挥手
+    pruefung.beantworte = true;
     pruefung.serie++;
     heads[ix].setAktion('wave', t, AKTIONEN.wave.periode);   // 被认出的脸挥手致意，akBis 到点自动回 stand
     heads[ix].akAuto = Math.max(heads[ix].akAuto, t + 15);   // 别被随机动作钟顶掉挥手
