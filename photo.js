@@ -522,6 +522,7 @@ function knips(t) {
     blinde: fuenf.map((i) => qt0 >= kinder[i].blinkBis - .10 && qt0 < kinder[i].blinkBis - .04),
     feld: (ergebnis.feld ?? []).slice(0, 2),   // 生效道具入镜（上限 2 枚防挤；存 besitz 条目引用——draw 要 params，wanou 缺 art 画错物种）
     titel: ergebnis.name,
+    geboren: t,   // 吐片过场的生辰：zeichneAbzuege 贴回层读它滑入落位（会话内存，不进存档）
     stempel: erste ? '首' : '再',   // 首录盖「首」、重录盖「再」：毕业集齐后重录不再零反馈（二周目动力），毕业前重录已录牌型同样有交代
     datum: `${new Date().getMonth() + 1}月${new Date().getDate()}日`,   // 拍立得白带的手写日期
   });
@@ -1189,9 +1190,20 @@ function zeichneAbzuege(t) {
       abZeichnen(cc, bleiStift(cc, tick8, 'graphite', .5), ab, w, band, h, qt, mob);
     }
     ctx.save();
-    if (rang) ctx.globalAlpha = .55;
-    ctx.translate(x + w / 2, y + h / 2);
-    ctx.rotate((idx % 2 ? -1 : 1) * (.025 + rang * .01));
+    // 吐片过场：新卡从屏底滑入落位（拍立得「咔哒吐出来」那半秒）——只在贴回层做位移/旋转/透明，
+    // 不碰 memo 键（烘焙内容不变）；白闪未褪的 0.22s 与前段并行，读作「闪光灯下显影」。
+    // 0.45s 收尾：draft 卡片 1.1s 才弹，不打架；lder 卡 rang 换位 9px 直接就位（垫底牌无人看）
+    let dy = 0, alpha = rang ? .55 : 1;
+    if (ab.geboren != null && t - ab.geboren < .45) {
+      const u = Math.min(1, Math.max(0, (t - ab.geboren) / .45));   // 首帧 rAF 时间戳可早于点击时刻（vsync 竞态）：Math.max 归零当 u=0 从屏底起步，不先原地闪现一帧
+      const e = 1 - Math.pow(1 - u, 3);   // 先快后慢：顶出来那下最急、落定最缓
+      dy = (1 - e) * 90;
+      alpha *= .25 + .75 * e;
+    }
+    ab.zeigDy = dy;   // 调试记账（__foto 可读）：断言吐片在滑/已落定，不靠像素采样（孩子们画在贴纸前会污染墨量）
+    ctx.globalAlpha = alpha;
+    ctx.translate(x + w / 2, y + dy + h / 2);
+    ctx.rotate((idx % 2 ? -1 : 1) * (.025 + rang * .01) + (dy > 0 ? (dy / 90) * .12 : 0));
     ctx.translate(-w / 2, -h / 2);
     ctx.drawImage(ab.memo.cv, -pad, -pad, w + pad * 2, h + pad * 2);
     ctx.restore();

@@ -13,7 +13,7 @@
   #gesichte {
     position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%);
     display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; align-items: center;
-    width: max-content; max-width: calc(100vw - 24px);   /* 十枚钮单行 ~684px：720-759 窄桌面带距边仅 ~5%，文字放大即被裁——无条件可折行 */
+    width: max-content; max-width: calc(100vw - 24px);   /* 十一枚钮单行 ~750px：720-759 窄桌面必折行——无条件可折 */
   }
   #gesichte button {
     font: 11px/1 "Courier New", monospace; letter-spacing: 2px; color: #a89f93;
@@ -56,6 +56,7 @@
   <button data-g="staune">吓一跳</button>
   <button data-g="links">看左边</button>
   <button data-g="rechts">看右边</button>
+  <button data-g="front">看镜头</button>
   <button data-g="aufwachen">回 神</button>
 </div>
 <div id="leiste">

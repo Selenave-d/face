@@ -222,9 +222,9 @@ function gesichtAktion(art) {
     gesichtForm = gesichtForm === art ? null : art;
     kopf.gesicht = gesichtForm ? GESICHT_FORMEN[gesichtForm] : null;
     setTimeout(frisch, 200);   // （原犯困等 1300ms 是死分支：schlaefrig 是静态笔划、导出又强制无表情）
-  } else if (art === 'links' || art === 'rechts') {
-    const ziel = { x: art === 'links' ? -.55 : .55, y: 0 };
-    blickZiel = (blickZiel && blickZiel.x === ziel.x) ? null : ziel;   // 再点取消
+  } else if (art === 'links' || art === 'rechts' || art === 'front') {
+    const ziel = art === 'front' ? { x: 0, y: 0 } : { x: art === 'links' ? -.55 : .55, y: 0 };
+    blickZiel = (blickZiel && blickZiel.x === ziel.x && blickZiel.y === ziel.y) ? null : ziel;   // 再点取消
     setTimeout(frisch, 1300);   // 转头到位/回中都给弹簧时间
   }
 }
@@ -310,7 +310,7 @@ teilenEl.addEventListener('click', async () => {
 });
 
 // 逗它：按钮触发（表情/视线为开关，主按钮样式的「回神」清空），点画布随机来一个
-const GESTEN = ['sprich', 'blinz', 'froh', 'boese', 'traurig', 'muede', 'staune', 'links', 'rechts'];   // staune 第六表情同步进点画布随机手势
+const GESTEN = ['sprich', 'blinz', 'froh', 'boese', 'traurig', 'muede', 'staune', 'links', 'rechts', 'front'];   // staune 第六表情同步进点画布随机手势；front=看镜头（证件照位）不占热键——1-9 已满（键位即按钮行序）、0 固定回神
 const gesichtKnopfListe = [...document.querySelectorAll('#gesichte button')];
 gesichtKnopfListe.forEach((b) => {
   b.addEventListener('click', () => gesichtAktion(b.dataset.g));
@@ -337,7 +337,8 @@ function gesichtKnopfe() {
       b.removeAttribute('aria-pressed');
       continue;
     }
-    const an = g === gesichtForm || (blickZiel && ((g === 'links' && blickZiel.x < 0) || (g === 'rechts' && blickZiel.x > 0)));
+    const an = g === gesichtForm || (blickZiel && ((g === 'links' && blickZiel.x < 0) || (g === 'rechts' && blickZiel.x > 0)
+      || (g === 'front' && blickZiel.x === 0 && blickZiel.y === 0)));
     b.classList.toggle('an', !!an);
     b.setAttribute('aria-pressed', an ? 'true' : 'false');   // 读屏同享激活态，不只靠颜色
   }
