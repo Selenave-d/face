@@ -505,7 +505,9 @@ function knips(t) {
   const neu = [...new Set([ergebnis.name, ergebnis.original])].filter((n) => n && !jahrbuch.has(n));
   const erste = neu.length > 0;
   neu.forEach((n) => jahrbuch.add(n));
+  let zielGetroffen = false;
   if (ziel && (ergebnis.name === ziel || ergebnis.original === ziel)) {   // 征集令命中（原始牌也算）：×1.5，banner 经 notes 自动带出注记
+    zielGetroffen = true;
     ergebnis = { ...ergebnis, punkte: Math.round(ergebnis.punkte * 1.5),
       notes: [...(ergebnis.notes ?? []), '征集令×1.5'] };
   }
@@ -523,6 +525,7 @@ function knips(t) {
     feld: (ergebnis.feld ?? []).slice(0, 2),   // 生效道具入镜（上限 2 枚防挤；存 besitz 条目引用——draw 要 params，wanou 缺 art 画错物种）
     titel: ergebnis.name,
     geboren: t,   // 吐片过场的生辰：zeichneAbzuege 贴回层读它滑入落位（会话内存，不进存档）
+    treffer: zielGetroffen,   // 征集令命中：相面上多盖一枚歪「中」印（会话内存，不进存档）
     stempel: erste ? '首' : '再',   // 首录盖「首」、重录盖「再」：毕业集齐后重录不再零反馈（二周目动力），毕业前重录已录牌型同样有交代
     datum: `${new Date().getMonth() + 1}月${new Date().getDate()}日`,   // 拍立得白带的手写日期
   });
@@ -1131,6 +1134,23 @@ function abZeichnen(c, st, ab, w, band, h, qt, mob) {
     c.font = `${mob ? 7 : 9}px "Kaiti", "STKaiti", "楷体", serif`;
     c.fillStyle = '#b0654a';
     c.fillText(ab.stempel, 0, 0);
+    c.restore();
+  }
+  // 征集令命中：相面右下一枚歪「中」印——盖章判中（clip 朱红章同族，比 banner 一行小字更有仪式感）。
+  // 盖在第五个娃身上是章压照片的既定美学（clip「已核实」同款）；种子吃首孩+7 错开「首/再」印的笔噪
+  if (ab.treffer) {
+    const ss = mob ? 7.5 : 10;
+    c.save();
+    c.translate(w - 26, h - band - 14);
+    c.rotate(-.22);
+    makeStift(c, ab.recs[0].seed + 7, '#b0654a', 1, 1).zug([
+      { x: -ss, y: -ss }, { x: ss, y: -ss }, { x: ss, y: ss }, { x: -ss, y: ss }, { x: -ss, y: -ss },
+    ], { spur: 'abtreffer', w: 1.3, deckung: .88, eckig: true, spitz: 0, wackel: .5 });   // 4 角+回起点共 5 点（首/再印同款）：少第四角会画成对角线
+    c.font = `${mob ? 10 : 13}px "Kaiti", "STKaiti", "楷体", serif`;
+    c.fillStyle = '#b0654a';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText('中', 0, 0);
     c.restore();
   }
   // 白带右端手写日期角标：拍立得在相纸边写日期的惯例

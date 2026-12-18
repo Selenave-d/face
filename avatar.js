@@ -127,6 +127,7 @@ function avatarPNG() {
   kopf.mass = PX / (bedarf.oben + 2.25);
   kopf.cx = PX / 2;
   kopf.cy = bedarf.oben * kopf.mass + PX * .07;
+  kopf.gesicht = null;   // 表情也卸下：挂笑/怒/困时导出必须是证件照不是表情照（a45417f 加 pitch 归零时误删此行，存还 gesicht0 在下文）
   drawHead(oc, kopf, performance.now() / 1000);
   // 底部档案号角标：舞台同款 №（同字体同灰），补进导出——存下来的头像保住卡纸编号。
   // 布局预算 2.25 > 肩底 unten≈1.5-1.65：最坏种子（爆炸头+高颅）肩底也在 y≈478，

@@ -3460,7 +3460,16 @@ function reshuffle() {
   blickPaar = null; blickStrom = null;
   blickNaechst = performance.now() / 1000 + 3;   // 相对时刻：t=now/1000，写死 3 会在会话过 3s 后换版下一帧即重开，安静期落空
   frageNr = 0;   // 考试题序跟着换版归零（名字全变了，旧题作废）
-  if (!WAND) wechselT = performance.now() / 1000;   // 单人页：新人落纸弹一下；整墙换版保持安静
+  if (!WAND) {
+    wechselT = performance.now() / 1000;   // 单人页：新人落纸弹一下；整墙换版保持安静
+    // 老人侧滑出画（0.55s，walk 原地摆腿位 + translate 滑走，末 30% 淡出）——「纸片人被换走」给个交代，
+    // 与新人弹入并行（同 clip 换纸「旧滑出新落定」的双线过场）。连点快换时旧 abgang 直接被顶替，0.2s 瞬消可容
+    if (heads[0]) {
+      abgang = heads[0];
+      abgangT = wechselT;
+      abgang.setAktion('walk', wechselT, .6);   // akBis 到点自动回 stand——头已在画外无人在意
+    }
+  }
   heads = [];
   layout();
   if (pruefung) pruefungFrage();   // 考试中换版：换题不换模式
@@ -3740,6 +3749,8 @@ const fussWeite = (h) => h.dna.kopf.ry + .16 + h.dna.koerper.ratio * h.dna.kopf.
 
 let prev = performance.now();
 let wechselT = -9;   // 上次「换一个」的时刻：新人 0.25s 从 85% 弹到落定，与合影卡片/架子陈设同族曲线
+let abgang = null;   // 正在侧滑出画的旧人（单人页专属）：reshuffle 存引用，frame 画完散场置 null
+let abgangT = 0;    // 侧滑起始时刻（与 wechselT 同拍）
 /* 墙上对视：偶尔相邻两颗脸对望一眼——A 先看 B，半拍后 B 回看，对上 1~2 秒各回各的指针
  * （clip 对框互看的墙版：伪指针沿「看的人→对方」放到 6.3·mass 远——视线转得足，
  * 又进不了 update 的 3.4·mass 醒觉圈，不放大眼）。悬停/键盘选中让位（那颗脸的视线归用户）；
@@ -3810,6 +3821,21 @@ function frame(now) {
   if (wechselT < 0 && !WAND) wechselT = t;   // 首屏弹入从首帧起算（仅单人页）：加载再慢也吃得到 0.25s 窗口
 
   papierSchnell();
+  // 老人侧滑出画：walk 原地摆腿位 + 匀加速左滑，末 30% 淡出——画在新人之下（稍后 forEach 画新人盖上）。
+  // 不带影子/地面线：bodenZeichnen 会连地面线一起平移拖出第二条滑走的线，0.55s 无影可容
+  if (!WAND && abgang) {
+    const u = Math.min(1, Math.max(0, (t - abgangT) / .55));
+    if (u >= 1) abgang = null;
+    else {
+      abgang.update(dt, t, pointer);
+      const e = 1 - Math.pow(1 - u, 2);   // 匀加速：起步还恋栈、后半越走越急
+      ctx.save();
+      ctx.globalAlpha = u < .7 ? 1 : Math.max(0, 1 - (u - .7) / .3);
+      ctx.translate(-e * innerWidth * .6, 0);
+      drawHead(ctx, abgang, t);
+      ctx.restore();
+    }
+  }
   if (!WAND) bodenZeichnen(t, heads[0]);
   const zuZeichnen = (WAND && vergroessert >= 0) ? [heads[vergroessert]] : heads;
   // 悬停反馈：最贴指针的那颗（个）头 3% 缓放 + 光标变 pointer——"这是可以点的"终于看得见；
