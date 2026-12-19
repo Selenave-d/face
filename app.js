@@ -208,7 +208,7 @@ function pathNormals(pts) {
 }
 function fillPoly(ctx, pts, color, alpha) {
   ctx.save();
-  ctx.globalAlpha = alpha;
+  ctx.globalAlpha *= alpha;   // 乘法：吃外层已设的透明（侧滑旧人末段淡出要罩住全部笔画）；无外层时 *=1 行为不变
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
@@ -3472,6 +3472,7 @@ function reshuffle() {
   }
   heads = [];
   layout();
+  syncAktionsUI(heads[0]?.akName ?? 'stand');   // abgang.setAktion('walk') 会把走路灯点亮在退场旧人上——按新人真实状态复位（墙页无 .ak 钮为空转）
   if (pruefung) pruefungFrage();   // 考试中换版：换题不换模式
   try { history.replaceState(null, '', '?seed=' + baseSeed); } catch (e) { /* file:// 等环境可能拒绝改 query */ }
 }
@@ -3684,22 +3685,25 @@ function bodenZeichnen(t, head) {
     ], { spur: `schatten${f}`, w: 1, deckung: .22 * schrumpf, eckig: true });
   }
   // 落地溅墨：land 相在脚边洒三粒墨点加两道短排线——落地有声。落地序号编进笔标签：
-  // 同一次落地内稳定（punkt 噪声与 tick 无关），下一跳重掷。相位门控排除下蹲相（它的 dy 也会 >.05）
+  // 同一次落地内稳定（punkt 噪声与 tick 无关），下一跳重掷。相位门控排除下蹲相（它的 dy 也会 >.05）。
+  // 溅开幅度乘肩宽基因（schulterHW 相对 normal 的比值，.84/1/1.16）——宽肩孩子踩得开阔、窄肩收着
   if (head.akName === 'jump') {
     const ph = ((((qt / 1.7) % 1) + 1) % 1);
     const land = ph >= .78 ? Math.sin((ph - .78) / .22 * Math.PI) : 0;
     if (land > .25 && pose.dy > .05) {
       const nr = Math.floor(qt / 1.7);
+      const ko = head.dna.koerper, krx = head.dna.kopf.rx;
+      const schulterF = schulterHW(ko, krx) / (krx * .98);   // normal=1：不破现有 mass 量纲
       for (let i = 0; i < 3; i++) {
         const dir = i - 1;
         bodenStiftEinz.punkt(
-          { x: fx + dir * (.3 + .14 * ((nr + i) % 3)) * head.mass, y: bodenY + 2 + (nr + i) % 2 },
+          { x: fx + dir * (.3 + .14 * ((nr + i) % 3)) * schulterF * head.mass, y: bodenY + 2 + (nr + i) % 2 },
           Math.max(1.3, head.mass * (.018 + .012 * land)), BODEN_TINTE,
           { spur: `splat${nr}.${i}`, deckung: .45 * land });
       }
       for (const dir of [-1, 1]) bodenStiftEinz.zug([
         { x: fx + dir * .16 * head.mass, y: bodenY + 2 },
-        { x: fx + dir * (.34 + .18 * land) * head.mass, y: bodenY + 4 },
+        { x: fx + dir * (.34 + .18 * land) * schulterF * head.mass, y: bodenY + 4 },
       ], { spur: `splatstrich${nr}.${dir}`, w: 1, deckung: .3 * land, eckig: true });
     }
   }
@@ -3716,7 +3720,7 @@ function bodenZeichnen(t, head) {
       const alpha = ein * Math.max(0, 1 - alter * 1.4);   // 淡出拉到 ~71% 周期；渐入乘进 alpha 复用跳过门
       if (alpha <= .05) continue;
       bodenStiftEinz.punkt(
-        { x: fx + (i ? 1 : -1) * .15 * head.mass, y: bodenY + 2 },
+        { x: fx + (i ? 1 : -1) * (.15 + .025 * ((nr + i) % 3)) * head.mass, y: bodenY + 2 },   // 步序微变：落点随步号偏 ±.025-.05——原地踏步不再每步踩死同两点（nr 已在笔标签，无闪）
         Math.max(1.1, head.mass * .028), BODEN_TINTE,
         { spur: `tritt${nr}.${i}`, deckung: .5 * alpha, streck: 1.7, dreh: (i ? 1 : -1) * .5 });
     }
