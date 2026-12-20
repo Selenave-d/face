@@ -918,12 +918,13 @@ function datumsStempelZeichnen(t) {
     ctx.translate(st.x, st.y);
     ctx.rotate(st.dreh);
     ctx.scale(1 + (1 - u) * .18, 1 + (1 - u) * .18);
-    ctx.globalAlpha = .55;
     ctx.font = `${f}px "Courier New", monospace`;
     const bw = ctx.measureText(st.text).width + f * 1.6, bh = f * 2.6;
-    datumsFeder.zug([   // 框同走笔：与朱红大章同一族「盖出来的印」（wackel 小一档——灰戳本就更轻）
+    datumsFeder.zug([   // 框同走笔：与朱红大章同一族「盖出来的印」（wackel 小一档——灰戳本就更轻）。
+      // 外层 .55 挪到 zug 之后：fillPoly 改乘法后，笔前设的 alpha 会再乘 deckung（.55×.55≈.30 框比字淡一半）
       { x: -bw / 2, y: -bh / 2 }, { x: bw / 2, y: -bh / 2 }, { x: bw / 2, y: bh / 2 }, { x: -bw / 2, y: bh / 2 }, { x: -bw / 2, y: -bh / 2 },
     ], { spur: 'datumswickel', w: 1.2, deckung: .55, eckig: true, spitz: 0, wackel: .5 });
+    ctx.globalAlpha = .55;
     ctx.fillStyle = '#7a7268';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

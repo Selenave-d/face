@@ -2537,9 +2537,10 @@ const AKTIONEN = {
     periode: 1.9,
     pose(q, dna) {
       const p = neutralPose();
+      const tempo = .92 + (dna.taktVersatz ?? 0) * .16;   // 群舞去同步：每人节拍 ±8%（复用错相旋钮当节拍基因，零新状态）——齐舞编队变各跳各的
       const blD = dna.koerper.ratio * dna.kopf.ry * 1.9;   // 同 jump：抵消 W0 相对 E0 的 .36·bl 落差
-      const hip = holdSin(q / 1.9, .38);
-      const bounce = Math.abs(Math.sin(q / 1.9 * TAU * 2));
+      const hip = holdSin(q * tempo / 1.9, .38);
+      const bounce = Math.abs(Math.sin(q * tempo / 1.9 * TAU * 2));
       const upL = Math.max(0, -hip), upR = Math.max(0, hip);
       p.dx = hip * .12; p.lean = hip * .14; p.dy = -.04 * bounce;
       p.kopfRoll = -hip * .07;
@@ -3670,7 +3671,8 @@ function bodenZeichnen(t, head) {
   // ——地板被踩得咚咚响；12fps 量化相位与脚同帧，min(1,dt/.25) 让切动作时颠簸渐入而非硬跳
   let boing = 0;
   if (head.akName === 'dance') {
-    boing = Math.abs(Math.sin(qt / 1.9 * TAU * 2)) * .8 * Math.min(1, (t - head.akSeit) / .25);
+    const tempo = .92 + (head.dna.taktVersatz ?? 0) * .16;   // 与 AKTIONEN.dance.pose 同式：地板 bounce 跟各人节拍走，不错 ±8% 相位
+    boing = Math.abs(Math.sin(qt * tempo / 1.9 * TAU * 2)) * .8 * Math.min(1, (t - head.akSeit) / .25);
   }
   bodenStiftEinz.zug([
     { x: fx - 1.15 * head.mass, y: bodenY + .35 * boing },

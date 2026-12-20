@@ -415,6 +415,7 @@ let draftZaehler = 0;
 /* 冲洗合影：拍照后在右下角留一张贴纸照片（五人小合影 + 牌型标题），
  * 最多叠三张当成绩册——旧的垫在下面，越旧越偏越淡。 */
 const abzuege = [];           // { recs: [...5], titel }
+canvas.addEventListener('contextrestored', () => abzuege.forEach((ab) => { ab.memo = undefined; }));   // 共享缓存 app.js 已统一清；卡面 memo 各挂各 ab 上，随清随 miss 重烘（avatar:176 同族）
 
 /* 毕业年鉴：拍过的牌型集邮册。一种牌型头回拍到 +200、贴纸盖「首」印；
  * 七种集齐全班错峰齐跳庆毕业。换班不清（与总分/道具同款跨班记忆）。 */
@@ -1242,14 +1243,20 @@ function zeichneBlitz(t) {
   ctx.restore();
 }
 
-// 拥有栏：左下角逐个排开（~48px 小卡；手机端卡片缩小并上移，避开折行的按钮条）
+// 拥有栏：左下角逐个排开（~48px 小卡；手机端卡片缩小并上移，避开折行的按钮条）。
+// 结算 2s 窗（banner 同拍）里生效道具点名：那几张卡随窗淡出地轻抬 3px、名下两道强调线、名字转墨色——
+// 「这张照片用了哪些道具」在托盘上一眼可对（贴纸卡里入镜的 feld 与这里是同一批 besitz 引用）
 function zeichneBesitz(t) {
   if (!besitz.length) return;
   const st = requisitStift(t);
   const mob = innerWidth < 720;
   const cw = mob ? 40 : 48, ch = mob ? 40 : 56;
+  const aktiv = (ergebnis && t < bannerBis && ergebnis.feld) ? ergebnis.feld : null;
+  const fenster = aktiv ? Math.max(0, Math.min(1, (bannerBis - t) / 2)) : 0;
   besitz.forEach((item, i) => {
-    const x = 26 + i * (cw + 10), y = innerHeight - (mob ? 90 : 76);
+    const an = aktiv && aktiv.includes(item);
+    const x = 26 + i * (cw + 10);
+    const y = innerHeight - (mob ? 90 : 76) - (an ? fenster * 3 : 0);
     ctx.save();
     kartonRect(x, y, cw, ch, 6);
     ctx.fillStyle = 'rgba(246,243,237,.8)';
@@ -1257,6 +1264,10 @@ function zeichneBesitz(t) {
     ctx.restore();
     st.line([[x + 5, y], [x + cw - 5, y]], 1, { label: 320 + i, alpha: .4 });
     st.line([[x + 5, y + ch], [x + cw - 5, y + ch]], 1, { label: 321 + i, alpha: .4 });
+    if (an) {
+      st.line([[x + 4, y + ch + 3], [x + cw - 4, y + ch + 3]], 1, { label: 328 + i, alpha: .55 * fenster, eckig: true });
+      st.line([[x + 8, y + ch + 6], [x + cw - 8, y + ch + 6]], .8, { label: 329 + i, alpha: .3 * fenster, eckig: true });
+    }
     ctx.save();
     ctx.translate(x + cw / 2, y + ch / 2 - 3);
     REQUISITEN[item.familie].draw(st, 0, 0, mob ? 34 : 42, item.params);
@@ -1264,7 +1275,7 @@ function zeichneBesitz(t) {
     ctx.save();
     ctx.font = (mob ? 8 : 9) + 'px "Kaiti", "STKaiti", "楷体", serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#a89f93';
+    ctx.fillStyle = an ? '#2e2839' : '#a89f93';
     ctx.fillText(REQUISITEN[item.familie].name, x + cw / 2, y + ch - (mob ? 8 : 9));
     ctx.restore();
   });
