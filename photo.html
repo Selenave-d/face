@@ -75,6 +75,7 @@
   <button id="klasse">换 一 班</button>
   <button id="knips" disabled>拍 合 影</button>
 </div>
+<!-- 三链顺序即依赖：app.js 引擎 → doodle.js 混物种画法 → 本页逻辑（classic script 共享词法域，换序即整页炸） -->
 <script src="app.js"></script>
 <script src="doodle.js"></script>
 <script src="photo.js"></script>

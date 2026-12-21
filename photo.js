@@ -369,17 +369,29 @@ function gesichtWeiter(kind, t) {
 let klickSperre = false;
 let druckTimer = 0;
 let druckX = 0, druckY = 0;
+let besitzInfo = null;   // 长按托盘卡重显的效果说明槽（单槽后按覆盖；卡弹出或过期即清）
 canvas.addEventListener('pointerdown', (e) => {
   klickSperre = false;
   if (phase !== 'idle') return;
   const kind = kindBei(e.clientX, e.clientY);
-  if (!kind) return;
+  if (kind) {
+    druckX = e.clientX; druckY = e.clientY;
+    clearTimeout(druckTimer);
+    druckTimer = setTimeout(() => {
+      if (phase !== 'idle') return;
+      klickSperre = true;
+      gesichtWeiter(kind, performance.now() / 1000);
+    }, 400);
+    return;
+  }
+  const bi = besitzBei(e.clientX, e.clientY);   // 没按到孩子落在托盘：长按重看这张道具的效果说明
+  if (bi < 0) return;   // draft 期有大卡写明效果，phase 守卫天然挡掉不重复服务
+  const item = besitz[bi];
   druckX = e.clientX; druckY = e.clientY;
   clearTimeout(druckTimer);
   druckTimer = setTimeout(() => {
-    if (phase !== 'idle') return;
     klickSperre = true;
-    gesichtWeiter(kind, performance.now() / 1000);
+    besitzInfo = { item, von: performance.now() / 1000, bis: performance.now() / 1000 + 2.2 };
   }, 400);
 });
 // 指针挪出 ~10px 视为拖动/改主意：取消长按——否则滑到别的孩子身上 0.4s 后仍会戳中先按住的那个
@@ -1246,17 +1258,27 @@ function zeichneBlitz(t) {
 // 拥有栏：左下角逐个排开（~48px 小卡；手机端卡片缩小并上移，避开折行的按钮条）。
 // 结算 2s 窗（banner 同拍）里生效道具点名：那几张卡随窗淡出地轻抬 3px、名下两道强调线、名字转墨色——
 // 「这张照片用了哪些道具」在托盘上一眼可对（贴纸卡里入镜的 feld 与这里是同一批 besitz 引用）
+function besitzLayout(i) {   // 绘制与长按命中共用一套坐标（kartenLayout/karteBei 分离式同款）
+  const mob = innerWidth < 720;
+  const cw = mob ? 40 : 48, ch = mob ? 40 : 56;
+  return { x: 26 + i * (cw + 10), y: innerHeight - (mob ? 90 : 76), cw, ch, mob };
+}
+function besitzBei(px, py) {   // ±4px 容差：点名窗内卡抬 3px 也要按得中
+  for (let i = 0; i < besitz.length; i++) {
+    const b = besitzLayout(i);
+    if (px >= b.x - 4 && px <= b.x + b.cw + 4 && py >= b.y - 4 && py <= b.y + b.ch + 4) return i;
+  }
+  return -1;
+}
 function zeichneBesitz(t) {
   if (!besitz.length) return;
   const st = requisitStift(t);
-  const mob = innerWidth < 720;
-  const cw = mob ? 40 : 48, ch = mob ? 40 : 56;
   const aktiv = (ergebnis && t < bannerBis && ergebnis.feld) ? ergebnis.feld : null;
   const fenster = aktiv ? Math.max(0, Math.min(1, (bannerBis - t) / 2)) : 0;
   besitz.forEach((item, i) => {
     const an = aktiv && aktiv.includes(item);
-    const x = 26 + i * (cw + 10);
-    const y = innerHeight - (mob ? 90 : 76) - (an ? fenster * 3 : 0);
+    const { x, y: y0, cw, ch, mob } = besitzLayout(i);
+    const y = y0 - (an ? fenster * 3 : 0);
     ctx.save();
     kartonRect(x, y, cw, ch, 6);
     ctx.fillStyle = 'rgba(246,243,237,.8)';
@@ -1275,10 +1297,34 @@ function zeichneBesitz(t) {
     ctx.save();
     ctx.font = (mob ? 8 : 9) + 'px "Kaiti", "STKaiti", "楷体", serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = an ? '#2e2839' : '#a89f93';
+    ctx.fillStyle = '#a89f93';
     ctx.fillText(REQUISITEN[item.familie].name, x + cw / 2, y + ch - (mob ? 8 : 9));
+    if (an) {   // 墨字盖灰字、alpha 随窗起灭：名字转墨与抬升/强调线同一口气衰减，窗末不再硬跳回灰
+      ctx.globalAlpha = fenster;
+      ctx.fillStyle = '#2e2839';
+      ctx.fillText(REQUISITEN[item.familie].name, x + cw / 2, y + ch - (mob ? 8 : 9));
+    }
     ctx.restore();
   });
+}
+
+/* 长按托盘卡的效果小注（顶层趟，悬停小注同层）：效果说明收进托盘后就只在结算窗见得到——
+ * 长按是唯一的回看出口。一行 Courier 灰抄 draft 大卡 desc 的语言（同一句话换了个地方出现），
+ * 前 .15s 淡入末 .4s 淡出；卡被 FIFO 弹出即原地清槽（indexOf 存活判定） */
+function zeichneBesitzInfo(t) {
+  const idx = besitz.indexOf(besitzInfo.item);
+  if (idx < 0 || t > besitzInfo.bis) { besitzInfo = null; return; }
+  const b = besitzLayout(idx);
+  const alt = Math.min(1, (t - besitzInfo.von) / .15, (besitzInfo.bis - t) / .4);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, alt);
+  ctx.font = '10px "Courier New", ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#7a7268';
+  ctx.fillText(REQUISITEN[besitzInfo.item.familie].desc(besitzInfo.item.params),
+    Math.max(b.x + b.cw / 2, 64), b.y - 14);   // 中心左钳 64：手机端首卡中心 46，长 desc 不出左缘
+  ctx.restore();
 }
 
 /* 打盹传染：孩子自然入睡后 1-2s，同排最近的平静邻座 ~40% 也跟着打起盹（crowd 喷嚏传染的表情级同族）。
@@ -1511,6 +1557,7 @@ function rahmen(now) {
   // indexOf 守卫挡掉换班清空 kinder 后 hoverKind 悬空引用旧坐标的边角
   if (phase === 'idle' && hoverKind && hoverKind.zustand === 'da'
     && kinder.indexOf(hoverKind) >= 0) zeichneNotiz(hoverKind);
+  if (besitzInfo) zeichneBesitzInfo(t);
 
   zeichneGesamt();
   zeichneZiel(t);
