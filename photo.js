@@ -370,6 +370,7 @@ let klickSperre = false;
 let druckTimer = 0;
 let druckX = 0, druckY = 0;
 let besitzInfo = null;   // 长按托盘卡重显的效果说明槽（单槽后按覆盖；卡弹出或过期即清）
+let besitzDruck = -1;   // 按住中的托盘卡下标：0.4s 等待期的按压反馈（此前长按前半秒零反馈）
 canvas.addEventListener('pointerdown', (e) => {
   klickSperre = false;
   if (phase !== 'idle') return;
@@ -387,9 +388,11 @@ canvas.addEventListener('pointerdown', (e) => {
   const bi = besitzBei(e.clientX, e.clientY);   // 没按到孩子落在托盘：长按重看这张道具的效果说明
   if (bi < 0) return;   // draft 期有大卡写明效果，phase 守卫天然挡掉不重复服务
   const item = besitz[bi];
+  besitzDruck = bi;
   druckX = e.clientX; druckY = e.clientY;
   clearTimeout(druckTimer);
   druckTimer = setTimeout(() => {
+    if (phase !== 'idle') return;   // 按住期间另一手拍了照（双指竞态）：别让小注飘在吐片/纱罩上
     klickSperre = true;
     besitzInfo = { item, von: performance.now() / 1000, bis: performance.now() / 1000 + 2.2 };
   }, 400);
@@ -400,7 +403,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (druckTimer && Math.hypot(e.clientX - druckX, e.clientY - druckY) > 10) druckEnde();
   hoverKind = phase === 'idle' ? kindBei(e.clientX, e.clientY) : null;
 }, { passive: true });
-const druckEnde = () => clearTimeout(druckTimer);
+const druckEnde = () => { clearTimeout(druckTimer); besitzDruck = -1; };   // 松手/挪开：按压态一并撤
 canvas.addEventListener('pointerup', druckEnde, { passive: true });
 canvas.addEventListener('pointerleave', () => { druckEnde(); hoverKind = null; }, { passive: true });
 canvas.addEventListener('pointercancel', druckEnde, { passive: true });
@@ -1284,6 +1287,13 @@ function zeichneBesitz(t) {
     ctx.fillStyle = 'rgba(246,243,237,.8)';
     ctx.fill();
     ctx.restore();
+    if (i === besitzDruck) {   // 按住中轻压暗：长按的前 0.4s 也读得出「按到了」
+      ctx.save();
+      kartonRect(x, y, cw, ch, 6);
+      ctx.fillStyle = 'rgba(42,38,32,.07)';
+      ctx.fill();
+      ctx.restore();
+    }
     st.line([[x + 5, y], [x + cw - 5, y]], 1, { label: 320 + i, alpha: .4 });
     st.line([[x + 5, y + ch], [x + cw - 5, y + ch]], 1, { label: 321 + i, alpha: .4 });
     if (an) {
@@ -1323,7 +1333,7 @@ function zeichneBesitzInfo(t) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#7a7268';
   ctx.fillText(REQUISITEN[besitzInfo.item.familie].desc(besitzInfo.item.params),
-    Math.max(b.x + b.cw / 2, 64), b.y - 14);   // 中心左钳 64：手机端首卡中心 46，长 desc 不出左缘
+    Math.max(64, Math.min(b.x + b.cw / 2, innerWidth - 64)), b.y - 14);   // 中心左右各钳 64：手机首卡中心 46 不出左缘、末卡长 desc 不出右缘
   ctx.restore();
 }
 

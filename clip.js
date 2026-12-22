@@ -38,6 +38,7 @@ function zweitKopf(seed) {
 }
 kopf = neuesKopf(saat);
 kopf2 = zweitKopf(saat + 1013);
+kopf2.druckMul = .8;   // 头版旁帧笔压轻一档（版画惯例：次要元素提着笔画）——只挂 kopf2 不进 zweitKopf：kopf3 来信人是主角语义
 kopf3 = zweitKopf(saat + 2027);   // 读者来信的写信人：第三张纯函数脸（别占用 makeDNA 的 'layout' 相位）
 
 /* ================= 文案池（一个 seed 一套说辞） ================= */
@@ -971,6 +972,7 @@ document.getElementById('neues').addEventListener('click', () => {
   }
   kopf = neuesKopf((Math.random() * 1e9) | 0);
   kopf2 = zweitKopf(saat + 1013);   // 头版第二张脸跟着换，别让脸和文案对不上
+  kopf2.druckMul = .8;   // 旁帧笔压随换报重挂（druckMul 静态不进 memo key，整报重建天然带上）
   kopf3 = zweitKopf(saat + 2027);   // 写信人也跟着换：信里说的是这张新报要找的人
   gespeichertBei = -9;   // 防抖跟着换报重置：否则「存→0.3s 换一张→0.5s 存新报」被旧时间戳静默吞（用户以为存了）
   wechselZeit = performance.now() / 1000;   // 新纸落定的起点（与 rAF 时间戳同源）

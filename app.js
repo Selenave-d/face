@@ -3083,8 +3083,9 @@ function drawHead(ctx, head, t) {
   if (umriss.length < 8) return;
   const tick = Math.floor(z.zeit * 8 + dna.taktVersatz);
   // 笔按 tick 复用：同一 tick 内（60 帧里的 7 帧）不重建噪声表
+  // druckMul 只乘线宽族（zug 的 breitenSkala）不动点族（punkt 半径制）与填面——轻一档是「笔提着画」，不是「整张脸缩小」
   if (cache.stiftCtx !== ctx || cache.stiftTick !== tick || cache.stiftMass !== mass) {
-    cache.stift = makeStift(ctx, dna.seed, pal.tinte, stiftSkala(mass), tick);
+    cache.stift = makeStift(ctx, dna.seed, pal.tinte, stiftSkala(mass) * (head.druckMul ?? 1), tick);
     cache.stiftCtx = ctx;
     cache.stiftTick = tick;
     cache.stiftMass = mass;
