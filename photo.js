@@ -370,13 +370,15 @@ let klickSperre = false;
 let druckTimer = 0;
 let druckX = 0, druckY = 0;
 let besitzInfo = null;   // 长按托盘卡重显的效果说明槽（单槽后按覆盖；卡弹出或过期即清）
-let besitzDruck = -1;   // 按住中的托盘卡下标：0.4s 等待期的按压反馈（此前长按前半秒零反馈）
+let besitzDruckItem = null;   // 按住中的托盘卡（存引用：FIFO 换位暗块跟卡走，弹出即无匹配自灭）
+let druckFinger = 0;   // 持有长按的手指：双指异目标时先松的指不误杀后按的 timer
 canvas.addEventListener('pointerdown', (e) => {
   klickSperre = false;
   if (phase !== 'idle') return;
   const kind = kindBei(e.clientX, e.clientY);
   if (kind) {
     druckX = e.clientX; druckY = e.clientY;
+    druckFinger = e.pointerId;
     clearTimeout(druckTimer);
     druckTimer = setTimeout(() => {
       if (phase !== 'idle') return;
@@ -388,8 +390,9 @@ canvas.addEventListener('pointerdown', (e) => {
   const bi = besitzBei(e.clientX, e.clientY);   // 没按到孩子落在托盘：长按重看这张道具的效果说明
   if (bi < 0) return;   // draft 期有大卡写明效果，phase 守卫天然挡掉不重复服务
   const item = besitz[bi];
-  besitzDruck = bi;
+  besitzDruckItem = item;
   druckX = e.clientX; druckY = e.clientY;
+  druckFinger = e.pointerId;
   clearTimeout(druckTimer);
   druckTimer = setTimeout(() => {
     if (phase !== 'idle') return;   // 按住期间另一手拍了照（双指竞态）：别让小注飘在吐片/纱罩上
@@ -400,10 +403,13 @@ canvas.addEventListener('pointerdown', (e) => {
 // 指针挪出 ~10px 视为拖动/改主意：取消长按——否则滑到别的孩子身上 0.4s 后仍会戳中先按住的那个
 let hoverKind = null;   // 悬停的孩子：名牌下补一行「物种·体型身」小注
 canvas.addEventListener('pointermove', (e) => {
-  if (druckTimer && Math.hypot(e.clientX - druckX, e.clientY - druckY) > 10) druckEnde();
+  if (druckTimer && Math.hypot(e.clientX - druckX, e.clientY - druckY) > 10) druckEnde(e);
   hoverKind = phase === 'idle' ? kindBei(e.clientX, e.clientY) : null;
 }, { passive: true });
-const druckEnde = () => { clearTimeout(druckTimer); besitzDruck = -1; };   // 松手/挪开：按压态一并撤
+const druckEnde = (e) => {
+  if (e && druckFinger && e.pointerId !== druckFinger) return;   // 别的手指松开/挪动：不动持有指的按压
+  clearTimeout(druckTimer); druckTimer = 0; druckFinger = 0; besitzDruckItem = null;
+};
 canvas.addEventListener('pointerup', druckEnde, { passive: true });
 canvas.addEventListener('pointerleave', () => { druckEnde(); hoverKind = null; }, { passive: true });
 canvas.addEventListener('pointercancel', druckEnde, { passive: true });
@@ -1287,7 +1293,7 @@ function zeichneBesitz(t) {
     ctx.fillStyle = 'rgba(246,243,237,.8)';
     ctx.fill();
     ctx.restore();
-    if (i === besitzDruck) {   // 按住中轻压暗：长按的前 0.4s 也读得出「按到了」
+    if (besitz[i] === besitzDruckItem) {   // 按住中轻压暗：长按的前 0.4s 也读得出「按到了」
       ctx.save();
       kartonRect(x, y, cw, ch, 6);
       ctx.fillStyle = 'rgba(42,38,32,.07)';

@@ -998,8 +998,10 @@ function zeichneHair(stift, rec, k, kopf) {
 function zeichneSchwanz(stift, rec, k, wag) {
   const t = rec.tail.style;
   if (t === 'none') return;
-  // 根收进躯干（.3→.2）：三种尾巴都扎在身体上，不再身侧悬空
-  const bx = .2 * k, by = -.32 * k;
+  // 根收进躯干（.3→.2）+ 款式感知下沉：curl 腰际生根下沉 .08k（cat/alp 的病）、puff 只敢 .06k
+  // （再深 rabbit 肚底线 -.133k 会被绒球探头）——wag 不动：钩形今天就从臀底掏出、无病可治，
+  // 且其可见弧顶（a=.5π 处 y≈-.08k，非端点）全移 .08k 后叠 bob 会扎进地面记号带
+  const bx = .2 * k, by = (-.32 + (t === 'wag' ? 0 : t === 'puff' ? .06 : .08)) * k;
   if (t === 'wag') {
     // 摇尾：髋后向上收的小钩。上界 1.5π 时梢端会穿过脸颊直糊狗鼻——
     // 收到 .75π，梢藏进身体后侧，摆动全程低于一切吻瓣
