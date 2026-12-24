@@ -668,14 +668,15 @@ function rahmen(now) {
   const bt = Math.floor(t * 8);
   if (bodenTick !== bt) { bodenStift = makeStift(ctx, 555, UI_PAL.tinte, 1, bt); bodenTick = bt; }
   const bodenY = innerHeight - BODEN_RAUM + 5;
-  // 人多地陷：滑到八十人往上，地面线中点被慢慢压弯最多 6px——满 500 压到最低，
-  // 与全员起跳同框（wert 拖拽中连续，拱度实时渐变）
+  const sicht = sichtbarAus(wert);
+  // 人多地陷：十几个朋友往上，地面线中点被慢慢压弯最多 6px——满编压到最低，
+  // 与全员起跳同框（wert 拖拽中连续，拱度实时渐变；驱动量是 sicht 实际可见人数——
+  // wert 刻度 80 时实际只见约 3 人，按刻度驱动 3 个人就开始塌，与「人多才地陷」不符）
   bodenStift.zug(
-    [{ x: innerWidth * .04, y: bodenY }, { x: innerWidth * .5, y: bodenY + 3 + 3 * clamp((wert - 80) / 420, 0, 1) }, { x: innerWidth * .96, y: bodenY }],
+    [{ x: innerWidth * .04, y: bodenY }, { x: innerWidth * .5, y: bodenY + 3 + 3 * clamp((sicht - 14) / 34, 0, 1) }, { x: innerWidth * .96, y: bodenY }],
     { spur: 'bodenlinie', w: 1.4, deckung: .6, eckig: true });
 
   // 人群：站位顺序已是后→前，直接按序画，前排自然盖住后排的脚
-  const sicht = sichtbarAus(wert);
   const namenAn = sicht <= 12.5;   // 朋友还叫得出名字的时候，报上名来
   for (let i = 0; i < plaetze.length; i++) {
     const p = plaetze[i], h = leute[i];
@@ -751,6 +752,19 @@ function rahmen(now) {
         { x: p.x + (fo - .1) * p.mass * schrumpf + sh(p.bodenY + 2 + f), y: p.bodenY + 2 + f },
         { x: p.x + (fo + .1) * p.mass * schrumpf + sh(p.bodenY + 3 + f), y: p.bodenY + 3 + f },
       ], { spur: `schatten${i}-${f}`, w: 1, deckung: .22 * schrumpf, eckig: true });
+    }
+    // 舞者脚下地板被踩得咚咚响（单人页 boing 同款语言）：短横中点随 bounce 下凹 .8px、
+    // 0.25s 渐入——群舞去同步后各人踩各的拍子，地板跟着各响各的
+    if (h.akName === 'dance') {
+      const qt = Math.floor((t - h.akSeit) * 12) / 12;
+      const tempo = .92 + (h.dna.taktVersatz ?? 0) * .16;   // 与 AKTIONEN.dance.pose 同式
+      const boing = Math.abs(Math.sin(qt * tempo / 1.9 * TAU * 2)) * .8
+        * Math.min(1, Math.max(0, t - h.akSeit) / .25);   // max(0)：feier 起点是未来时刻，起跳前不许线上拱
+      bodenStift.zug([
+        { x: p.x - 1.15 * p.mass, y: p.bodenY + .35 * boing },
+        { x: p.x, y: p.bodenY + .02 * p.mass + boing },
+        { x: p.x + 1.15 * p.mass, y: p.bodenY + .35 * boing },
+      ], { spur: `boing${i}`, w: 1.4, deckung: .5, eckig: true });
     }
     // 精灵缓存命中即贴图；未命中才整颗头重画（12fps 换帧，翻书感不变）
     const sp = kopfSprite(h, p, t, namenAn);

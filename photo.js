@@ -411,7 +411,7 @@ const druckEnde = (e) => {
   clearTimeout(druckTimer); druckTimer = 0; druckFinger = 0; besitzDruckItem = null;
 };
 canvas.addEventListener('pointerup', druckEnde, { passive: true });
-canvas.addEventListener('pointerleave', () => { druckEnde(); hoverKind = null; }, { passive: true });
+canvas.addEventListener('pointerleave', (e) => { druckEnde(e); hoverKind = null; }, { passive: true });   // 补传 e：触屏双指下先按的指抬起时 leave 不再无参清场杀掉持有指的 timer
 canvas.addEventListener('pointercancel', druckEnde, { passive: true });
 
 /* ================= 拍合影过场 ================= */
