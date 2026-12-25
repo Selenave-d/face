@@ -205,7 +205,8 @@ const KINDER_PRO_REIHE = 5;
 const kinder = [];
 let klassenSeed = (Math.random() * 1e9) | 0;   // 每次打开都是新的一班
 let gesamt = 0;                 // 累计总分
-let ziel = null;                // 班级征集令：本班目标牌型，命中 ×1.5（换班/换过滤器重掷）
+let ziel = null;                // 班级征集令：本班目标牌型，命中 ×1.5 起（换班/换过滤器重掷）
+let zielSerie = 0;              // 征集令连中：连续命中计数——跨班延续（总分/道具皆跨班同政策）；会话内存不存档
 const knipsBtn = document.getElementById('knips');
 
 function neuesKind(platz) {
@@ -528,10 +529,15 @@ function knips(t) {
   const erste = neu.length > 0;
   neu.forEach((n) => jahrbuch.add(n));
   let zielGetroffen = false;
-  if (ziel && (ergebnis.name === ziel || ergebnis.original === ziel)) {   // 征集令命中（原始牌也算）：×1.5，banner 经 notes 自动带出注记
+  if (ziel && (ergebnis.name === ziel || ergebnis.original === ziel)) {   // 征集令命中（原始牌也算）：连中倍率，banner 经 notes 自动带出注记
     zielGetroffen = true;
-    ergebnis = { ...ergebnis, punkte: Math.round(ergebnis.punkte * 1.5),
-      notes: [...(ergebnis.notes ?? []), '征集令×1.5'] };
+    zielSerie++;
+    const serieMult = 1.5 + .1 * Math.min(zielSerie - 1, 3);   // 连中爬坡：×1.5 起，每多连中一档 +.1 封顶 ×1.8（连中越长赏越肥）
+    ergebnis = { ...ergebnis, punkte: Math.round(ergebnis.punkte * serieMult),
+      mult: ergebnis.mult * serieMult,   // banner 等式同折：旧版只折 punkte 不折 mult，命中时「(35+50)×2 = 263」字面为假
+      notes: [...(ergebnis.notes ?? []), `征集令×${serieMult.toFixed(1)}`] };
+  } else {
+    zielSerie = 0;   // 未命中断连（认脸 serie 同语义）
   }
   if (erste) ergebnis = { ...ergebnis, notes: [...(ergebnis.notes ?? []), '年鉴+200'] };
   gesamt += ergebnis.punkte + (erste ? 200 : 0);   // 先乘后加：+200 是集邮固定赏，不进征集令 ×1.5
@@ -912,7 +918,8 @@ function zeichneGesamt() {
 // 框走 gestrichelt 手绘逐段虚线（clip 失物框同族语言，本页曾是的机打 setLineDash 是全站唯一违和）
 function zeichneZiel(t) {
   if (!ziel) return;
-  const txt = `征集令 ${ziel} ×1.5`;
+  const mult = 1.5 + .1 * Math.min(Math.max(zielSerie - 1, 0), 3);   // 下一拍将享的连中倍率（连中 0/1 → 底价 1.5）
+  const txt = zielSerie >= 2 ? `征集令 ${ziel} ×${mult.toFixed(1)} 连中${zielSerie}` : `征集令 ${ziel} ×${mult.toFixed(1)}`;
   ctx.save();
   ctx.font = '13px "Kaiti", "STKaiti", "楷体", serif';
   try { ctx.letterSpacing = '0px'; } catch (e) { /* 旧浏览器忽略 */ }

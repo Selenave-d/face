@@ -3673,7 +3673,7 @@ function bodenZeichnen(t, head) {
   let boing = 0;
   if (head.akName === 'dance') {
     const tempo = .92 + (head.dna.taktVersatz ?? 0) * .16;   // 与 AKTIONEN.dance.pose 同式：地板 bounce 跟各人节拍走，不错 ±8% 相位
-    boing = Math.abs(Math.sin(qt * tempo / 1.9 * TAU * 2)) * .8 * Math.min(1, (t - head.akSeit) / .25);
+      boing = Math.abs(Math.sin(qt * tempo / 1.9 * TAU * 2)) * .8 * Math.min(1, Math.max(0, t - head.akSeit) / .25);   // max(0)：与 crowd 同款守卫——将来若用 feier 式未来起点排动作，负 fade 会让线上拱
   }
   bodenStiftEinz.zug([
     { x: fx - 1.15 * head.mass, y: bodenY + .35 * boing },
